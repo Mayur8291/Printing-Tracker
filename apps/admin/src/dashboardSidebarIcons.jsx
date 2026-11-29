@@ -26,6 +26,14 @@ const SIDEBAR_ICONS = {
       <path d="M3 10.5L12 3l9 7.5V20a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1v-9.5z" />
     </SidebarIcon>
   ),
+  reception: (
+    <SidebarIcon>
+      <path d="M6 16a6 6 0 0112 0" />
+      <path d="M4 16h16" />
+      <path d="M12 16v2" />
+      <path d="M9 20h6" />
+    </SidebarIcon>
+  ),
   printing: (
     <SidebarIcon>
       <path d="M6 9V4h12v5M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2" />

@@ -1,5 +1,14 @@
 # Flowcharts
 
+## Reception
+
+```mermaid
+flowchart TD
+  Side[Workspace sidebar] --> Item[Reception]
+  Item --> Page[Reception page]
+  Page --> Other[Another sidebar item]
+```
+
 ## Production tracker modules
 
 ```mermaid

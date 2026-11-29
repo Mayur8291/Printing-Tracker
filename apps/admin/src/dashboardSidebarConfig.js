@@ -9,6 +9,7 @@ export const PRINTING_QUEUE_SUBTAB = {
 
 export const DASHBOARD_SIDEBAR_MAIN = [
   { id: "home", label: "Home" },
+  { id: "reception", label: "Reception" },
   { id: "goals", label: "Goals & Tasks" },
   PRINTING_ORDERS_TAB,
   { id: "billing", label: "Billing" },
@@ -29,7 +30,7 @@ export const DASHBOARD_SIDEBAR_MAIN = [
 export const DASHBOARD_SIDEBAR_MAIN_SECTIONS = [
   {
     label: "Workspace",
-    ids: ["home", "goals", "printing", "billing", "dispatch"]
+    ids: ["home", "reception", "goals", "printing", "billing", "dispatch"]
   },
   {
     label: "Inventory",

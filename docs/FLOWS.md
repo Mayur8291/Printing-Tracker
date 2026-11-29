@@ -7,6 +7,13 @@
 3. **Admin switch:** After an admin signs in, the header switch can select Staging. The app reloads and that tab uses staging credentials. Production asks for confirmation before switching back.
 4. **End:** Closing the tab, opening the link in a new tab, or signing out returns the next login to production. A refresh in the same tab keeps the admin's staging choice.
 
+## Reception
+
+1. **Trigger:** Sidebar **Reception**, under Workspace, after Home. On a phone it is in More.
+2. **Who sees it:** An admin always. A viewer whose tab list is unset (all tabs) also sees it. A viewer with a saved tab list sees it after an admin turns on Reception in that person's access.
+3. **Page:** The main area shows the Reception heading.
+4. **Exit:** Choose another sidebar item.
+
 ## Production tracker modules
 
 1. **Trigger:** Sidebar **Production tracker**.

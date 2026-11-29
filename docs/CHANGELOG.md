@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-29 — Reception sidebar tab
+
+- **Change:** Workspace sidebar has a Reception item. Selecting it opens a Reception page. On a phone it is under More. Admins see it. A viewer with an explicit tab list sees it after an admin grants Reception.
+- **Files:** `apps/admin/src/dashboardSidebarConfig.js`, `apps/admin/src/components/layout/DashboardAppSidebar.jsx`, `apps/admin/src/dashboardSidebarIcons.jsx`, `apps/admin/src/ReceptionPanel.jsx`, `apps/admin/src/App.jsx`.
+- **Documentation updated:** CHANGELOG.md, OVERVIEW.md, ARCHITECTURE.md, FLOWS.md, FLOWCHARTS.md.
+
 ## 2026-11-26 — Informed to inventory on a product issue
 
 - **Change:** Before marking a product issue, the dialog has an Informed to inventory checkbox. When it is checked, order history and the share image include the line Informed to inventory.
