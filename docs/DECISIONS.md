@@ -2,6 +2,14 @@
 
 Older product history lives in [CHANGELOG.md](./CHANGELOG.md). New significant choices are recorded here.
 
+## 2026-11-29 — Reception lists Order API orders
+
+**Context:** Reception needs the orders placed through the app, with order id, customer name, and coordinator. The printing `orders` table is what staff create in this dashboard.
+
+**Decision:** Read `public.scott_orders`, the rows the Order API writes. Show `order_code`, `customer.name`, and a coordinator only when that JSON includes `coordinator_name`, `sales_coordinator`, `coordinator`, or `kam`. The create payload today is `code`, `name`, `email`, and `phone`, so coordinator stays blank until the app sends it.
+
+**Tradeoffs:** Reception does not call the Scott reports API and does not list printing orders. A coordinator cannot be invented from the current payload.
+
 ## 2026-11-26 — Phone printing orders reuse the desktop order screen
 
 **Context:** Printing orders needed a layout for screens under 768px: cards, filters, status changes, and a bottom bar. The desktop table, order screen, and save functions already work.

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-29 — Reception reads app Order API orders
+
+- **Change:** Reception no longer lists printing orders created in the dashboard. It reads `scott_orders` (the Order API): order code, customer name, coordinator when the app sent one, and placed time.
+- **Files:** `apps/admin/src/ReceptionPanel.jsx`, `apps/admin/src/App.jsx`.
+- **Documentation updated:** CHANGELOG.md, OVERVIEW.md, ARCHITECTURE.md, FLOWS.md, FLOWCHARTS.md, DECISIONS.md, DEBUGGING.md.
+
 ## 2026-11-29 — Reception lists placed orders
 
 - **Change:** Reception lists printing orders placed in the app: order id, customer, coordinator, and placed time. Search covers those three. Job sheets and sample job sheets are not included.

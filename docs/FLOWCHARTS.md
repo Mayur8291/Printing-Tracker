@@ -5,7 +5,7 @@
 ```mermaid
 flowchart TD
   Side[Workspace sidebar] --> Item[Reception]
-  Item --> Load[Loaded printing orders]
+  Item --> Load[Order API scott_orders]
   Load --> Table[Order id, customer, coordinator]
   Table --> Other[Another sidebar item]
 ```

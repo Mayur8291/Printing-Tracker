@@ -1,5 +1,14 @@
 # Debugging
 
+## Reception shows dashboard printing orders
+
+| | |
+|--|--|
+| **Symptom** | Reception lists the same orders staff created on Printing Orders. |
+| **Root cause** | The page was given the loaded printing `orders` rows. App orders are the Order API rows in `scott_orders`. |
+| **Fix** | Reception selects `scott_orders` (order code, customer, placed time). Coordinator is read from the customer JSON when present. |
+| **Verify** | Open Reception. The order ids match Ready Stock / the Order API, not the printing order numbers. |
+
 ## Product status share image
 
 | | |
