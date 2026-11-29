@@ -9,7 +9,7 @@
 
 ## Reception
 
-1. **Trigger:** Sidebar **Reception**, under Workspace, after Home. On a phone it is in More.
+1. **Trigger:** Sidebar **Reception**, under Workspace, below Dispatch. On a phone it is in More.
 2. **Who sees it:** An admin always. A viewer whose tab list is unset (all tabs) also sees it. A viewer with a saved tab list sees it after an admin turns on Reception in that person's access.
 3. **Page:** The main area shows the Reception heading.
 4. **Exit:** Choose another sidebar item.

@@ -84,7 +84,7 @@ See [DASHBOARD_STOCK_API.md](./DASHBOARD_STOCK_API.md) and migration `2026071012
 | Chat | `TeamChatPanel`, `teamChatService.js`, `teamChatReceipts.js`, `dashboardPresence.js` | Supabase + Storage. Chat tab is `FULL_BLEED_TABS` — panel owns scroll; card is `h-full overflow-hidden`. Presence heartbeat from App. Message actions via RPCs. Delete icon only when every selected Chats/Groups row is the current user. `http`/`https` in the bubble is a clickable link. Inbox tab badges sum unopened text `unread_count` by conversation kind. Voice notes upload as audio attachments. Channels are org-wide; only admins create and post. Delivery ticks on own DM posts use `last_read_at` plus Online presence (active dashboard + not seen = 2 grey). Group ticks use `last_read_at` only. Group admin RPCs mutate membership and `avatar_path`. Photos in `team-chat-group-avatars`. Incoming messages toast from `App.jsx` realtime with `sounds/chat-message.mp3`. |
 | Goals | `GoalTrackerPanel`, `goalTrackerUtils.js` | Supabase RPC/tables |
 | Daily ops briefing | `OpsBriefingPanel.jsx`, `opsBriefingUtils.js`, `ops-ai-chat` | Home Today views + `ops_create_followup_task`; optional Anthropic via Edge |
-| Layout | `components/layout/*` | Sidebar config. Workspace includes `reception` after Home. |
+| Layout | `components/layout/*` | Sidebar config. Workspace includes `reception` under Dispatch. |
 | Reception | `ReceptionPanel.jsx` | Tab `reception`. Page title Reception. |
 | Auth/profile | `supabaseClient.js`, `avatarUtils.js` | Supabase Auth |
 

@@ -2,7 +2,7 @@
 
 ## 2026-11-29 — Reception sidebar tab
 
-- **Change:** Workspace sidebar has a Reception item. Selecting it opens a Reception page. On a phone it is under More. Admins see it. A viewer with an explicit tab list sees it after an admin grants Reception.
+- **Change:** Workspace sidebar has a Reception item under Dispatch. Selecting it opens a Reception page. On a phone it is under More. Admins see it. A viewer with an explicit tab list sees it after an admin grants Reception.
 - **Files:** `apps/admin/src/dashboardSidebarConfig.js`, `apps/admin/src/components/layout/DashboardAppSidebar.jsx`, `apps/admin/src/dashboardSidebarIcons.jsx`, `apps/admin/src/ReceptionPanel.jsx`, `apps/admin/src/App.jsx`.
 - **Documentation updated:** CHANGELOG.md, OVERVIEW.md, ARCHITECTURE.md, FLOWS.md, FLOWCHARTS.md.
 
