@@ -6422,7 +6422,13 @@ function App() {
             />
           )}
 
-          {dashboardTab === "reception" && <ReceptionPanel />}
+          {dashboardTab === "reception" && (
+            <ReceptionPanel
+              orders={orders}
+              loading={loadingOrders}
+              onRefresh={() => fetchOrders()}
+            />
+          )}
 
           {dashboardTab === "audit" && (
             <section className="panel table-panel dashboard-card">

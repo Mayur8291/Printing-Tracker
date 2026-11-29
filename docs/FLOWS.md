@@ -11,8 +11,10 @@
 
 1. **Trigger:** Sidebar **Reception**, under Workspace, below Dispatch. On a phone it is in More.
 2. **Who sees it:** An admin always. A viewer whose tab list is unset (all tabs) also sees it. A viewer with a saved tab list sees it after an admin turns on Reception in that person's access.
-3. **Page:** The main area shows the Reception heading.
-4. **Exit:** Choose another sidebar item.
+3. **Fetch:** The same loaded printing orders. Job sheets and sample job sheets stay off this list. Newest `created_at` is first.
+4. **Page:** A table of order id, customer name, coordinator, and when the order was placed. Search matches those three names. Refresh reloads the order list.
+5. **Empty:** No printing orders yet, or the search matches none.
+6. **Exit:** Choose another sidebar item.
 
 ## Production tracker modules
 

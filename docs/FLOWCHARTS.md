@@ -5,8 +5,9 @@
 ```mermaid
 flowchart TD
   Side[Workspace sidebar] --> Item[Reception]
-  Item --> Page[Reception page]
-  Page --> Other[Another sidebar item]
+  Item --> Load[Loaded printing orders]
+  Load --> Table[Order id, customer, coordinator]
+  Table --> Other[Another sidebar item]
 ```
 
 ## Production tracker modules
