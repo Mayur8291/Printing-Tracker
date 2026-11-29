@@ -1,5 +1,14 @@
 # Debugging
 
+## Reception coordinator is blank
+
+| | |
+|--|--|
+| **Symptom** | Reception shows the app order and customer, and the coordinator cell is blank. |
+| **Root cause** | The Order API does not send a coordinator. The name is the sales persona on the app order (`customer_sc_id`, role 1). That lookup is `reception_app_orders()`, and it is on staging only. |
+| **Fix** | Switch the header to Staging and refresh. The coordinator cell is that sales persona's name. |
+| **Verify** | On staging, an order such as `S-55211` shows the sales coordinator linked to that app order. |
+
 ## Reception shows dashboard printing orders
 
 | | |

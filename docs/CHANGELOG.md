@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-29 — Reception coordinator is the sales persona
+
+- **Change:** The coordinator column is the sales coordinator (app role 1) on the matching app order, not a field from the Order API customer object.
+- **Database:** `public.reception_app_orders()` on staging. Production is unchanged. The page still lists orders there, with a blank coordinator.
+- **Files:** `apps/admin/src/ReceptionPanel.jsx`, `supabase/migrations/20261129221500_reception_sales_coordinator.sql`.
+- **Documentation updated:** CHANGELOG.md, FLOWS.md, FLOWCHARTS.md, DATABASE.md, DECISIONS.md, DEBUGGING.md, SECURITY.md, ARCHITECTURE.md.
+
 ## 2026-11-29 — Reception reads app Order API orders
 
 - **Change:** Reception no longer lists printing orders created in the dashboard. It reads `scott_orders` (the Order API): order code, customer name, coordinator when the app sent one, and placed time.

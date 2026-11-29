@@ -60,6 +60,13 @@
 - Accept updates `orders` only inside the review function, with `app.order_change_apply`, and only when the live fields still match the requested `from` values. Direct client updates still go through `enforce_order_update_scope`.
 - `order_change_requests` SELECT is the requester, a reviewer, or admin. Insert and update have no client policy. History is the existing `order_activity_log` row.
 
+## Reception sales coordinator lookup
+
+- `public.reception_app_orders()` is security definer so a signed-in dashboard user can see the sales persona name without a grant on the app snapshot.
+- It refuses a call when `auth.uid()` is null. `EXECUTE` is revoked from `PUBLIC` and `anon`, and granted to `authenticated`.
+- The result is the order id, order code, customer name, and coordinator name. It does not return phone, email, or other user columns.
+- Staging only until an explicit production release.
+
 ## Runtime environment toggle (admin header)
 
 - Opening the link uses production credentials. An admin can switch that tab to staging (`scott-dashboard-env-session` in sessionStorage). The old localStorage choice is cleared and does not decide the next login. Signing out of staging reloads onto production.

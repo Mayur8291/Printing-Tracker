@@ -970,6 +970,8 @@ Scott International RMP orders — the external order lifecycle (`order-api-requ
 
 Trigger `scott_orders_status_changed` enqueues `order.status_changed` into the outbox on **INSERT** (`status: CREATED`, `previous_status: null`) and on **UPDATE** when `status` changes (`PENDING`, `PROCESSING`, `COMPLETE`, `CANCELLED`, `FAILED`). Includes `dispatched_at` when new status is COMPLETE. Order API mutations use `service_role` via `dashboard-stock-api`; picklist generation uses `scott-order-generate-picklist` (authenticated JWT → service role update). `authenticated` has read-only SELECT on orders/items.
 
+**Reception sales coordinator (staging, `20261129221500_reception_sales_coordinator.sql`):** `public.reception_app_orders()` returns the latest 500 Order API rows with `coordinator_name` from the app user at `sa_orders.customer_sc_id` when that user is role 1 (sales persona). Match is `scott_orders.id = sa_orders.uc_order_id`. Signed-in users only. The function is security definer because the dashboard role cannot read the snapshot. It does not exist on production yet. Rollback: `DROP FUNCTION public.reception_app_orders();`
+
 ### `dashboard_api_keys` / `dashboard_channels` (since `20260720140000_admin_integrations.sql`)
 
 Admin Panel → Integrations.

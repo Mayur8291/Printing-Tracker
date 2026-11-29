@@ -11,8 +11,8 @@
 
 1. **Trigger:** Sidebar **Reception**, under Workspace, below Dispatch. On a phone it is in More.
 2. **Who sees it:** An admin always. A viewer whose tab list is unset (all tabs) also sees it. A viewer with a saved tab list sees it after an admin turns on Reception in that person's access.
-3. **Fetch:** `scott_orders` from the Order API, newest `created_at` first, limit 500. Printing orders created in the dashboard are not included. A live subscription reloads the list when an app order is inserted or updated.
-4. **Page:** Order id (`order_code`, else the `ord_*` id), customer name from `customer.name`, coordinator from `customer.coordinator_name` / `sales_coordinator` / `coordinator` / `kam` when the app sent one, and placed time. Search matches those three. Refresh reloads the API rows.
+3. **Fetch:** `reception_app_orders()` on staging, newest first, limit 500. That reads Order API rows and the sales persona (app role 1) linked by `sa_orders.customer_sc_id`. Printing orders created in the dashboard are not included. If the function is not on the connected database, the page still lists `scott_orders` and the coordinator cell stays blank. A live subscription reloads the list when an app order is inserted or updated.
+4. **Page:** Order id (`order_code`, else the `ord_*` id), customer name, the sales coordinator's name, and placed time. Search matches those three. Refresh reloads the list.
 5. **Empty:** No app orders yet, the search matches none, or the read fails and the error text is shown.
 6. **Exit:** Choose another sidebar item.
 

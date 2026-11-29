@@ -85,7 +85,7 @@ See [DASHBOARD_STOCK_API.md](./DASHBOARD_STOCK_API.md) and migration `2026071012
 | Goals | `GoalTrackerPanel`, `goalTrackerUtils.js` | Supabase RPC/tables |
 | Daily ops briefing | `OpsBriefingPanel.jsx`, `opsBriefingUtils.js`, `ops-ai-chat` | Home Today views + `ops_create_followup_task`; optional Anthropic via Edge |
 | Layout | `components/layout/*` | Sidebar config. Workspace includes `reception` under Dispatch. |
-| Reception | `ReceptionPanel.jsx` | Tab `reception`. Reads `scott_orders` (Order API). Shows order code, customer name, coordinator when the payload has one. |
+| Reception | `ReceptionPanel.jsx` | Tab `reception`. Calls `reception_app_orders()` for the order code, customer name, and sales persona (role 1). Falls back to `scott_orders` when that function is absent. |
 | Auth/profile | `supabaseClient.js`, `avatarUtils.js` | Supabase Auth |
 
 ## Security architecture

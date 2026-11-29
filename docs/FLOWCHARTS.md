@@ -5,8 +5,9 @@
 ```mermaid
 flowchart TD
   Side[Workspace sidebar] --> Item[Reception]
-  Item --> Load[Order API scott_orders]
-  Load --> Table[Order id, customer, coordinator]
+  Item --> Load[reception_app_orders]
+  Load --> Name[Sales persona role 1]
+  Name --> Table[Order id, customer, coordinator]
   Table --> Other[Another sidebar item]
 ```
 

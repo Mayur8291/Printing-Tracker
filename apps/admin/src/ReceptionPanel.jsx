@@ -49,6 +49,8 @@ function customerName(order) {
 }
 
 function coordinatorName(order) {
+  const fromPersona = named(order?.coordinator_name);
+  if (fromPersona) return fromPersona;
   const customer = customerRecord(order);
   return (
     named(customer.coordinator_name) ||
@@ -56,6 +58,15 @@ function coordinatorName(order) {
     named(customer.coordinator) ||
     named(customer.kam)
   );
+}
+
+function customerLabel(order) {
+  return named(order?.customer_name) || customerName(order);
+}
+
+function missingReceptionLookup(error) {
+  const message = String(error?.message || error?.details || "");
+  return /reception_app_orders|schema cache|Could not find the function/i.test(message);
 }
 
 function orderCode(order) {
@@ -72,6 +83,14 @@ export default function ReceptionPanel() {
     const silent = opts?.silent === true;
     if (!silent) setLoading(true);
     try {
+      const lookedUp = await supabase.rpc("reception_app_orders");
+      if (!lookedUp.error) {
+        setOrders(lookedUp.data ?? []);
+        setError("");
+        return;
+      }
+      if (!missingReceptionLookup(lookedUp.error)) throw lookedUp.error;
+
       const { data, error: loadError } = await supabase
         .from("scott_orders")
         .select("id, order_code, customer, created_at")
@@ -106,7 +125,7 @@ export default function ReceptionPanel() {
     const needle = search.trim().toLowerCase();
     if (!needle) return orders;
     return orders.filter((order) =>
-      [orderCode(order), customerName(order), coordinatorName(order)]
+      [orderCode(order), customerLabel(order), coordinatorName(order)]
         .join(" ")
         .toLowerCase()
         .includes(needle)
@@ -162,7 +181,7 @@ export default function ReceptionPanel() {
                 {rows.map((order) => (
                   <TableRow key={order.id}>
                     <TableCell className="font-medium">{orderCode(order) || "—"}</TableCell>
-                    <TableCell>{customerName(order) || "—"}</TableCell>
+                    <TableCell>{customerLabel(order) || "—"}</TableCell>
                     <TableCell>{coordinatorName(order) || "—"}</TableCell>
                     <TableCell className="whitespace-nowrap">{placedLabel(order.created_at)}</TableCell>
                   </TableRow>

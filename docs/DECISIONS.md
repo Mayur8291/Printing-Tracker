@@ -2,6 +2,14 @@
 
 Older product history lives in [CHANGELOG.md](./CHANGELOG.md). New significant choices are recorded here.
 
+## 2026-11-29 — Reception coordinator is the sales persona
+
+**Context:** The Order API customer object has code, name, email, and phone. Reception still needs the sales coordinator. On the app, that person is `sa_orders.customer_sc_id`, a user with role 1.
+
+**Decision:** `public.reception_app_orders()` joins each Order API row to that sales persona and returns the name. It runs as the owner because the dashboard login cannot read the snapshot. It requires a signed-in user and returns only the order id, customer name, and coordinator name. Staging only until a production release. If the function is missing, Reception still lists the orders and leaves the coordinator blank.
+
+**Tradeoffs:** The name follows the app assignment, not a field the Order API sends. A production tab does not show the name until this function is released there.
+
 ## 2026-11-29 — Reception lists Order API orders
 
 **Context:** Reception needs the orders placed through the app, with order id, customer name, and coordinator. The printing `orders` table is what staff create in this dashboard.
