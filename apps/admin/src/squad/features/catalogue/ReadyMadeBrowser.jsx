@@ -1,110 +1,193 @@
-import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Shirt } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { useSquadQuery } from '../../data/hooks';
-import { useMediaGrants } from '../../components/Media';
-import { referenceKey, safeMediaUrl } from '../../components/mediaModel';
-import { getEnvironmentConfig } from '../../../runtimeEnv';
-import { QueryState } from '../orders/CommerceUI';
+import {useEffect,useRef,useState} from 'react';
+import {parseBannerDestination} from '@canto/shared/squad';
+import {ArrowLeft, Shirt} from 'lucide-react';
+import {Dialog,DialogContent,DialogHeader,DialogTitle} from '@/components/ui/dialog';
+import {Button} from '@/components/ui/button';
+import {useSquad,useSquadQuery} from '../../data/hooks';
+import {useMediaGrants} from '../../components/Media';
+import {referenceKey,safeMediaUrl} from '../../components/mediaModel';
+import {getEnvironmentConfig} from '../../../runtimeEnv';
+import {FeedEnd,useReadyFeed} from './ReadyMadeFeed';
+import ReadyMadeCard from './ReadyMadeCard';
+import {allPages,choiceKey,scopeFilters,updateChoices} from './readyMadeSelection';
 import './ready-made-browser.css';
 
-async function readOptions(loadPage) {
-  const items = new Map();
-  const cursors = new Set();
-  let cursor = null;
-  do {
-    const page = await loadPage({ cursor, limit: 100 });
-    for (const item of page.data) items.set(item.id, item);
-    cursor = page.next_cursor;
-    if (cursor && cursors.has(cursor)) throw new Error('Catalogue paging could not continue.');
-    cursors.add(cursor);
-  } while (cursor);
-  return [...items.values()];
+const reference = row => row.image ?? row.images?.find(image=>image.status==='ready');
+function useThumbnails(rows, environment) {
+  const grants=useMediaGrants(rows.map(reference).filter(ref=>ref?.status==='ready'));
+  const urls=new Map(grants.data?.map(grant=>[referenceKey(grant),safeMediaUrl(grant.url,getEnvironmentConfig(environment).url)]));
+  return item=>urls.get(referenceKey(reference(item)));
 }
 
-function useThumbnails(items, environment) {
-  const reference = item => item.image ?? item.images?.[0];
-  const grants = useMediaGrants(items.map(reference).filter(ref => ref?.status === 'ready'));
-  const origin = getEnvironmentConfig(environment).url;
-  const urls = new Map(grants.data?.filter(grant => grant.status === 'ready')
-    .map(grant => [referenceKey(grant), safeMediaUrl(grant.url, origin)]));
-  return item => urls.get(referenceKey(reference(item)));
-}
-
-function Thumbnail({ src }) {
-  const [failed, setFailed] = useState('');
-  return <span className="rm-thumb">{src && src !== failed
-    ? <img src={src} loading="lazy" alt="" onError={() => setFailed(src)} />
-    : <Shirt aria-hidden="true" />}</span>;
-}
-
-function Collection({ collection, category, customer, environment, onBrand, onProduct }) {
-  const section = useRef(null);
-  const [visible, setVisible] = useState(false);
-  useEffect(() => {
-    const observer = new IntersectionObserver(entries => {
-      if (entries.some(entry => entry.isIntersecting)) {
-        setVisible(true);
-        observer.disconnect();
-      }
-    }, { rootMargin: '300px' });
-    observer.observe(section.current);
-    return () => observer.disconnect();
-  }, []);
-  const products = useSquadQuery(['collection-preview', customer, category, collection.id], ({ sdk }) =>
-    sdk.readyMade({ category_id: category, brand_id: collection.id }, customer || null, { limit: 8 }), { enabled: visible });
-  const rows = products.data?.data ?? [];
-  const thumbnail = useThumbnails(rows, environment);
-  return <section ref={section} className="rm-collection" aria-label={collection.name}>
-    <header><h3>{collection.name}</h3><Button variant="ghost" size="sm" aria-label={`View all ${collection.name} products`} onClick={() => onBrand(collection.id)}>View all</Button></header>
-    {visible && <QueryState query={products} empty={!rows.length} title="No products in this collection" description="">
-      <div className="rm-strip">{rows.map(row => <button type="button" key={row.id} className="rm-card" onClick={() => onProduct(row, collection.id)}>
-        <Thumbnail src={thumbnail(row)} /><span>{row.name}</span>
-      </button>)}</div>
-    </QueryState>}
+function CampaignBanners({customer,environment,onOpen}) {
+  const {sdk}=useSquad();
+  const feed=useReadyFeed(['catalogue-banners'],(client,page)=>client.banners(page),typeof sdk.banners==='function');
+  const thumbnail=useThumbnails(feed.rows,environment),rail=useRef(null),request=useRef(null);
+  const [busy,setBusy]=useState(false),[message,setMessage]=useState('');
+  useEffect(()=>()=>request.current?.abort(),[customer,sdk]);
+  async function open(destination){
+    if(busy)return;
+    const ac=new AbortController();request.current=ac;setBusy(true);setMessage('');
+    try{
+      const client=sdk.withSignal?.(ac.signal)??sdk;
+      const product=destination.classId?await client.readyMadeDetail(destination.classId,customer||null):null;
+      if(!ac.signal.aborted)onOpen(destination,product);
+    }catch{if(!ac.signal.aborted)setMessage('This campaign could not be opened. Please try again.');}
+    finally{if(!ac.signal.aborted)setBusy(false);}
+  }
+  if(!feed.rows.length)return null;
+  return <section aria-label="Campaign banners">
+    <div className="rm-banners" ref={rail}>{feed.rows.map(banner=>{
+      const src=thumbnail(banner),destination=parseBannerDestination(banner.destination);
+      const content=src?<img src={src} alt={banner.title||'Campaign'} loading="lazy"/>:<span>{banner.title||'Campaign'}</span>;
+      return destination?<button key={banner.id} disabled={busy} type="button" onClick={()=>open(destination)}>{content}</button>:<div key={banner.id}>{content}</div>;
+    })}<FeedEnd feed={feed} root={rail}/></div>{message&&<p role="alert">{message}</p>}
   </section>;
 }
 
-function Collections({ category, customer, ...props }) {
-  const collections = useSquadQuery(['category-collections', customer, category], ({ sdk }) =>
-    readOptions(page => sdk.categoryBrands(category, customer || null, page)));
-  return <QueryState query={collections} empty={!collections.data?.length} title="No collections in this category" description="">
-    {collections.data?.map(collection => <Collection key={collection.id} collection={collection} category={category} customer={customer} {...props} />)}
-  </QueryState>;
+function ProductFeed({category,brand,categoryName,brandName,customer,term='',reel=false,role,environment,choices,selection,onToggle,onProduct,onGroup,onBrand,busy,selecting,positions}) {
+  const section=useRef(null),strip=useRef(null),[visible,setVisible]=useState(!reel);
+  useEffect(()=>{
+    if(!reel)return;
+    const observer=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting)){setVisible(true);observer.disconnect();}},{rootMargin:'240px'});
+    observer.observe(section.current);return ()=>observer.disconnect();
+  },[reel]);
+  const feed=useReadyFeed(['products',customer,category,brand,term],(sdk,page)=>sdk.readyMade({...scopeFilters({categoryId:category,brandId:brand}),...(term&&{search:term})},customer||null,page),visible);
+  const thumbnail=useThumbnails(feed.rows,environment);
+  const rows=feed.rows.map(row=>({...row,categoryId:category,brandId:brand,categoryName,brandName}));
+  const count=rows.filter(row=>selection.has(choiceKey(row))).length;
+  const horizontalKey=JSON.stringify([category,brand]);
+  const restored=useRef(false);
+  useEffect(()=>{
+    if(strip.current&&rows.length&&!restored.current){
+      strip.current.scrollLeft=positions.current[horizontalKey]||0;restored.current=true;
+    }
+  },[horizontalKey,rows.length,positions]);
+  return <section className={reel?'rm-collection':'rm-collection-results'} ref={section} aria-label={brandName||'Product results'}>
+    {reel&&<header className="rm-collection-header">
+      <input type="checkbox" aria-label={`Select all products in ${brandName}`} checked={!!count&&count===rows.length&&!feed.hasNextPage} ref={el=>{if(el)el.indeterminate=!!count&&(count!==rows.length||!!feed.hasNextPage);}} disabled={busy} onChange={()=>onGroup(brand,true,brandName)}/>
+      <h3>{brandName}</h3><Button size="sm" variant="ghost" onClick={()=>onBrand(brand)}>View all</Button>
+    </header>}
+    {visible&&<>{feed.isLoading&&<p role="status">Loading products…</p>}
+      {!feed.isLoading&&!rows.length&&!feed.error&&<p>No products found.</p>}
+      <div className={reel?'rm-strip':'rm-results-grid'} ref={strip} onScroll={reel?e=>{positions.current[horizontalKey]=e.currentTarget.scrollLeft;}:undefined}>
+        {rows.map(row=><ReadyMadeCard key={choiceKey(row)} row={row} src={thumbnail(row)} role={role} selecting={selecting} checked={row.categoryId&&row.brandId?selection.has(choiceKey(row)):choices.some(item=>item.id===row.id&&(!row.brandId||item.brandId===row.brandId)&&(!row.categoryId||item.categoryId===row.categoryId))} onToggle={onToggle} onOpen={onProduct}/>)}
+        <FeedEnd feed={feed} root={reel?strip:undefined}/>
+      </div></>}
+  </section>;
 }
 
-export default function ReadyMadeBrowser({ category, customer, environment, showProducts, brand, onCategory, onBrand, onProduct, children }) {
-  const categories = useSquadQuery(['ready-made-categories', customer], ({ sdk }) =>
-    readOptions(page => sdk.catalogueOptions('categories', customer || null, page)));
-  const rows = categories.data ?? [];
-  const thumbnail = useThumbnails(rows, environment);
-  const active = rows.find(row => row.id === category);
-  const rail = useRef(null);
-  useEffect(() => {
-    const nav = rail.current;
-    const button = nav?.querySelector('[aria-pressed="true"]');
-    if (!button) return;
-    const rect = button.getBoundingClientRect();
-    const viewport = nav.getBoundingClientRect();
-    if (rect.top < viewport.top || rect.bottom > viewport.bottom) {
-      nav.scrollTop += rect.top - viewport.top - (nav.clientHeight - rect.height) / 2;
+function SearchMatches({customer,term,onCategory,onBrand}) {
+  const query=useSquadQuery(['ready-made-search-options',customer],async({sdk,signal})=>{
+    const [categories,brands]=await Promise.all(['categories','brands'].map(kind=>allPages(page=>sdk.catalogueOptions(kind,customer||null,page),signal)));
+    return {categories,brands};
+  });
+  const needle=term.toLocaleLowerCase();
+  return <div className="rm-search-matches">{['categories','brands'].map(kind=>{
+    const matches=query.data?.[kind].filter(row=>row.name?.toLocaleLowerCase().includes(needle))||[];
+    return matches.length>0&&<section key={kind}><h3>{kind==='categories'?'Categories':'Brands'}</h3><div>{matches.map(row=>
+      <Button key={row.id} variant="outline" onClick={()=>kind==='categories'?onCategory(row.id):onBrand(row.id)}>{row.name}</Button>
+    )}</div></section>;
+  })}{query.error&&<Button variant="ghost" onClick={()=>query.refetch()}>Retry category and brand search</Button>}</div>;
+}
+
+function MatchProduct({row,customer,onChoose,onClose}) {
+  const matches=useSquadQuery(['ready-made-product-scopes',customer,row.id,row.categoryId,row.brandId],async({sdk,signal})=>{
+    const [variants,categories,brands]=await Promise.all([
+      allPages(page=>sdk.readyMadeVariants(row.id,customer||null,scopeFilters(row),page),signal),
+      ...['categories','brands'].map(kind=>allPages(page=>sdk.catalogueOptions(kind,customer||null,page),signal))
+    ]);
+    const pairs=new Map();
+    for(const variant of variants){
+      if(!variant.category_id||!variant.brand_id)continue;
+      const item={...row,categoryId:variant.category_id,brandId:variant.brand_id,
+        categoryName:categories.find(r=>r.id===variant.category_id)?.name||'Category #'+variant.category_id,
+        brandName:brands.find(r=>r.id===variant.brand_id)?.name||'Brand #'+variant.brand_id};
+      pairs.set(choiceKey(item),item);
     }
-  }, [active]);
-  const choices = <QueryState query={categories} empty={!rows.length} title="No ready-made categories available" description="">
-    <div className={category ? 'rm-rail-items' : 'rm-grid'}>{rows.map(row =>
-      <button type="button" key={row.id} className="rm-card" aria-pressed={row.id === category} onClick={() => onCategory(row.id)}>
-        <Thumbnail src={thumbnail(row)} /><span>{row.name}</span>
-      </button>)}</div>
-  </QueryState>;
-  if (!category) return showProducts ? children : <section className="rm-browser"><h2>Shop by category</h2>{choices}</section>;
+    return [...pairs.values()];
+  });
+  const done=useRef(false);
+  useEffect(()=>{if(matches.data?.length===1&&!done.current){done.current=true;onChoose(matches.data[0]);}},[matches.data,onChoose]);
+  return <Dialog open onOpenChange={open=>{if(!open)onClose();}}><DialogContent className="squad-dialog"><DialogHeader><DialogTitle>{row.name}</DialogTitle></DialogHeader>
+    {matches.isLoading&&<p>Finding collections…</p>}{matches.error&&<Button onClick={()=>matches.refetch()}>Retry collections</Button>}
+    {matches.data?.length===0&&<p>No available sizes for this product.</p>}
+    {matches.data?.length>1&&<><p>Choose a category and collection.</p>{matches.data.map(item=><Button variant="outline" key={choiceKey(item)} onClick={()=>onChoose(item)}>{item.categoryName} · {item.brandName}</Button>)}</>}
+  </DialogContent></Dialog>;
+}
+
+export default function ReadyMadeBrowser({category,brand,customer,term,environment,identity,choices,change,undo,selectMode,onToggle,onCategory,onBrand,onProduct,onSizes,onShare,onCatalogue,positions,needsCustomer,onPickCustomer}) {
+  const {sdk}=useSquad(), role=identity.role;
+  const cats=useReadyFeed(['categories',customer],(sdk,page)=>sdk.catalogueOptions('categories',customer||null,page));
+  const brands=useReadyFeed(['collections',customer,category],(sdk,page)=>sdk.categoryBrands(category,customer||null,page),!!category);
+  const categoryName=cats.rows.find(row=>row.id===category)?.name, brandName=brands.rows.find(row=>row.id===brand)?.name;
+  const thumbnails=useThumbnails(cats.rows,environment);
+  const [match,setMatch]=useState(null);
+  const [collapsed,setCollapsed]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
+  const active=useRef(null),rail=useRef(null);
+  useEffect(()=>{setBusy(false);setError('');return ()=>{active.current?.abort();active.current=null;};},[category,brand,customer,term,sdk]);
+  useEffect(()=>{
+    const el=rail.current?.querySelector('[aria-pressed=true]');
+    if(!el)return;
+    const rect=el.getBoundingClientRect(),bounds=rail.current.getBoundingClientRect();
+    if(rect.top<bounds.top||rect.bottom>bounds.bottom)rail.current.scrollTop+=rect.top-bounds.top-(bounds.height-rect.height)/2;
+  },[category,categoryName,collapsed]);
+  const lastChoices=useRef(choices);
+  useEffect(()=>{if(lastChoices.current!==choices){active.current?.abort();active.current=null;setBusy(false);lastChoices.current=choices;}},[choices]);
+  const selected=new Set(choices.map(choiceKey)),counts=new Map();
+  for(const row of choices)counts.set(row.categoryId,(counts.get(row.categoryId)||0)+1);
+  async function selectGroup(brandId,toggle=false,name=brandName) {
+    if(active.current)return;
+    const op=new AbortController();active.current=op;setBusy(true);setError('');
+    const client=sdk.withSignal?.(op.signal)??sdk;
+    try{
+      const items=[];
+      const groups=brandId||!category?[{id:brandId,name}]:await allPages(page=>client.categoryBrands(category,customer||null,page),op.signal);
+      for(const group of groups){
+        const products=await allPages(page=>client.readyMade({...scopeFilters({categoryId:category,brandId:group.id}),...(!toggle&&term&&{search:term})},customer||null,page),op.signal);
+        for(const row of products)items.push({...row,categoryId:category,brandId:group.id,categoryName,brandName:group.name});
+      }
+      if(!op.signal.aborted)change(current=>updateChoices(current,items,toggle));
+    }catch(e){if(!op.signal.aborted)setError(e.message||'Could not load all products. Please retry.');}
+    finally{if(active.current===op){active.current=null;setBusy(false);}}
+  }
+  function act(row,intent){
+    if(!row.categoryId||!row.brandId){setMatch({row,intent});return;}
+    (intent==='toggle'?onToggle:onProduct)(row);
+  }
+  const props={category,categoryName,brandName,environment,role,customer,choices,selection:selected,onToggle:row=>act(row,'toggle'),onProduct:row=>act(row,'open'),onGroup:selectGroup,onBrand,busy,selecting:selectMode||choices.length>0,positions};
+  const tiles=<>{cats.isLoading&&<p role="status">Loading categories…</p>}
+    {!cats.isLoading&&!cats.error&&!cats.rows.length&&<p>No categories available.</p>}
+    <div className={category?'rm-rail-items':'rm-grid'}>{cats.rows.map(row=><button type="button" key={row.id} className="rm-card" aria-pressed={row.id===category} onClick={()=>onCategory(row.id)}>
+      <span className="rm-thumb">{thumbnails(row)?<img src={thumbnails(row)} alt="" loading="lazy"/>:<Shirt/>}</span>
+      <span>{row.name}{counts.get(row.id)>0&&<small>{counts.get(row.id)} selected</small>}</span>
+    </button>)}</div><FeedEnd feed={cats} root={category?rail:undefined}/></>;
+  const results=brand||term;
   return <div className="rm-browser">
-    <Button variant="ghost" onClick={() => onCategory('')}><ArrowLeft />All categories</Button>
-    <div className="rm-layout">
-      <nav ref={rail} className="rm-rail" aria-label="Ready-made categories">{choices}</nav>
-      <section className="rm-results"><header><h2>{active?.name || 'Ready-made products'}</h2>
-        {brand && <Button variant="outline" size="sm" onClick={() => onBrand('')}>All collections</Button>}</header>
-        {showProducts ? children : <Collections key={category} category={category} customer={customer} environment={environment} onBrand={onBrand} onProduct={onProduct} />}
-      </section>
-    </div>
+    <header className="rm-browse-header">{category||results?<Button variant="ghost" onClick={()=>onCategory('')}><ArrowLeft/>All categories</Button>:<h2>Shop by category</h2>}
+      {category&&<Button variant="ghost" aria-expanded={!collapsed} onClick={()=>setCollapsed(!collapsed)}>{collapsed?'Show categories':'Hide categories'}</Button>}
+      {onCatalogue&&<Button variant="outline" onClick={onCatalogue}>Download catalogue</Button>}</header>
+    {!category&&!results&&<CampaignBanners key={customer} customer={customer} environment={environment} onOpen={(destination,product)=>{onCategory(destination.categoryId||'');onBrand(destination.brandId||'');if(product)onProduct({...product,categoryId:destination.categoryId,brandId:destination.brandId});}}/>}
+    {!category&&!results?tiles:<div className={category&&!collapsed?'rm-layout':''}>
+      {category&&!collapsed&&<nav className="rm-rail" aria-label="Ready-made categories" ref={rail}>{tiles}</nav>}
+      <section className="rm-results"><header><h2>{brandName||categoryName||(term?'Search results':'Ready-made products')}</h2>
+        {brand&&<Button variant="outline" size="sm" onClick={()=>onBrand('')}>All collections</Button>}</header>
+        {term&&!category&&!brand&&<SearchMatches {...{term,customer,onCategory,onBrand}}/>}
+        {results?<ProductFeed key={JSON.stringify([customer,category,brand,term])} {...props} brand={brand} term={term}/>:<>
+          {brands.isLoading&&<p role="status">Loading collections…</p>}
+          {!brands.isLoading&&!brands.error&&!brands.rows.length&&<p>No collections available.</p>}
+          {brands.rows.map(group=><ProductFeed key={JSON.stringify([customer,category,group.id])} {...props} brand={group.id} brandName={group.name} reel/>)}
+          <FeedEnd feed={brands}/></>}
+      </section></div>}
+    {match&&<MatchProduct row={match.row} customer={customer} onClose={()=>setMatch(null)} onChoose={item=>{setMatch(null);(match.intent==='toggle'?onToggle:onProduct)(item);}}/>}
+    {(choices.length>0||undo||busy||error)&&<aside className="rm-selection" aria-label="Product selection">
+      <strong aria-live="polite">{busy?'Selecting products…':`${choices.length} selected`}</strong>
+      {choices.length>0&&<>{category&&<Button variant="secondary" disabled={busy} onClick={()=>selectGroup(brand)}>Select all</Button>}
+        <Button variant="secondary" disabled={busy} onClick={()=>{if(window.confirm('Clear selected products and unfinished quantities?'))change(()=>[]);}}>Clear all</Button>
+        <Button variant="secondary" disabled={busy} onClick={onShare}>Share</Button>
+        {onSizes&&<Button disabled={busy} onClick={needsCustomer?onPickCustomer:onSizes}>{needsCustomer?'Choose customer for sizes':'Choose sizes'}</Button>}</>}
+      {undo&&<Button variant="secondary" disabled={busy} onClick={undo}>Undo</Button>}
+      {error&&<p role="alert">{error}</p>}
+    </aside>}
   </div>;
 }

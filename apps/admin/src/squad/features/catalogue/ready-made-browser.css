@@ -19,3 +19,48 @@
 .rm-results header { display: flex; align-items: center; justify-content: space-between; gap: .5rem; flex-wrap: wrap; margin-bottom: .5rem; }
 .rm-collection { margin-top: .75rem; min-height: 10rem; }
 .rm-strip { display: grid; grid-auto-flow: column; grid-auto-columns: clamp(7.5rem, 15vw, 12rem); gap: .75rem; overflow-x: auto; padding-bottom: .5rem; }
+
+.rm-browse-header, .rm-detail-facts { display:flex; align-items:center; flex-wrap:wrap; gap:.6rem; margin-bottom:.75rem; }
+.rm-browse-header > :last-child:not(:first-child) { margin-left:auto; }
+.rm-results-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(10.5rem,100%),1fr)); align-items:start; gap:.8rem; }
+.rm-results-grid > .rm-feed-end { grid-column:1/-1; }
+.rm-feed-end { display:block; min-width:2px; min-height:2px; }
+.rm-strip { grid-template-columns:none; grid-auto-columns:clamp(9rem,16vw,13rem); }
+.rm-strip > .rm-feed-end { width:2px; justify-self:start; }
+.rm-results .rm-collection-header { justify-content:flex-start; gap:.65rem; padding:.3rem .65rem; border-radius:.65rem; background:#e3effe; color:#172737; }
+.rm-collection-header button { margin-left:auto; }
+.rm-collection-header input { width:1.2rem; height:1.2rem; accent-color:#155b95; }
+.rm-product { position:relative; min-width:0; border:1px solid #dadfe4; border-radius:.8rem; overflow:hidden; background:white; color:#171b20; }
+.rm-product[data-selected=true] { border-color:#1976d2; box-shadow:inset 0 0 0 2px #1976d2; }
+.rm-product-body { display:block; text-align:left; width:100%; user-select:none; -webkit-touch-callout:none; }
+.rm-product-body:focus-visible { outline:3px solid #1976d2; outline-offset:-3px; }
+.rm-photo { display:grid; place-items:center; aspect-ratio:4/5; background:white; color:#68727c; }
+.rm-photo img { width:100%; height:100%; object-fit:contain; pointer-events:none; }
+.rm-stock { display:block; padding:.35rem .2rem; background:#dddfe1; text-align:center; font-size:.76rem; font-variant-numeric:tabular-nums; }
+.rm-facts { display:grid; gap:.22rem; padding:.55rem .7rem .7rem; font-size:.84rem; overflow-wrap:anywhere; }
+.rm-facts strong { font-size:.96rem; }
+.rm-check { position:absolute; right:.4rem; top:.4rem; background:white; border:1.5px solid #758397; border-radius:50%; width:1.8rem; height:1.8rem; min-height:0!important; display:grid; place-items:center; }
+.rm-check[aria-pressed=true] { background:#1976d2; color:white; border-color:#1976d2; }
+.rm-rail-items small { display:block; font-size:.7rem; }
+.rm-selection { display:flex; position:sticky; z-index:8; bottom:calc(var(--squad-dock-space,0px) + .5rem); flex-wrap:wrap; align-items:center; gap:.5rem; max-width:fit-content; margin:1rem auto; padding:.65rem .9rem; border-radius:1rem; background:#191919; color:white; box-shadow:0 4px 20px #0003; }
+.rm-size-dialog { display:flex!important; flex-direction:column; max-height:86dvh; overflow:auto; }
+.rm-size-body { display:grid; gap:.65rem; min-width:0; }
+.rm-size-body input,.rm-size-body select,.rm-size-dialog > label select { padding:.45rem; border:1px solid hsl(var(--border)); border-radius:.5rem; background:hsl(var(--background)); max-width:100%; }
+.rm-size-row { display:flex; align-items:center; justify-content:space-between; gap:.4rem; }
+.rm-size-row input { width:5rem; }
+.rm-size-row small { display:block; }
+.rm-share-text { max-height:32vh; overflow:auto; white-space:pre-wrap; font:inherit; }
+@media(max-width:640px) {
+ .rm-results-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:.35rem; }
+ .rm-layout { grid-template-columns:4.6rem minmax(0,1fr); gap:.4rem; }
+ .rm-selection { max-width:100%; }
+}
+.rm-search-matches section { margin:.75rem 0; }
+.rm-search-matches section > div { display:flex; gap:.4rem; overflow:auto; padding:.3rem 0; }
+.rm-lightbox { max-width:min(90vw,72rem)!important; }
+.rm-lightbox-image { display:grid; overflow:auto; max-height:68dvh; }
+.rm-lightbox-image img { margin:auto; }
+
+.rm-banners {display:flex;gap:.75rem;overflow-x:auto;scroll-snap-type:x proximity;padding-bottom:.35rem}
+.rm-banners > button,.rm-banners > div {flex:0 0 min(32rem,88%);overflow:hidden;scroll-snap-align:start;border-radius:.75rem;background:var(--muted);text-align:center}
+.rm-banners img {width:100%;height:clamp(7rem,16vw,11rem);object-fit:contain}

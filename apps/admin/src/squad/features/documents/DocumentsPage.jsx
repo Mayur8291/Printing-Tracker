@@ -245,6 +245,7 @@ function ChallanRequest({
       }]} /><Pagination cursor={query.data.next_cursor} hasPrevious={page.hasPrevious} onPrevious={page.previous} onNext={() => page.next(query.data.next_cursor)} /><DeliveryField value={delivery} onChange={setDelivery} /><Button type="submit" disabled={!canWrite || command.busy || !selected}>Generate challan</Button></form>}</Panel>;
 }
 function CatalogueRequest({
+  search,
   sdk,
   environment,
   identity,
@@ -255,7 +256,13 @@ function CatalogueRequest({
   const saved=client.getQueryData(preferencesKey);
   const self=useSquadQuery(['catalogue-self',environment,identity.id],({sdk}) => sdk.person(identity.id));
   const [form, setForm] = useState(()=>catalogueDefaults(identity,saved)),
-    [selection, setSelection] = useState({}),
+    [selection, setSelection] = useState(()=>{
+      const params=new URLSearchParams(search), initial={};
+      for(const [param,field] of [['category_id','category_ids'],['brand_id','brand_ids'],['class_id','class_ids']]){
+        const id=params.get(param);if(/^[1-9]\d{0,18}$/.test(id||''))initial[field]=[id];
+      }
+      return initial;
+    }),
     [attachment, setAttachment] = useState(null),
     [uploadBusy, setUploadBusy] = useState(false);
   useEffect(()=>{if(saved)return;const address=self.data?.addresses?.find(a=>a.is_primary);if(!address)return;setForm(v=>({...v,building_name:v.building_name||address.address||'',area:v.area||[address.city,address.state].filter(Boolean).join(', ')}));},[self.data]);

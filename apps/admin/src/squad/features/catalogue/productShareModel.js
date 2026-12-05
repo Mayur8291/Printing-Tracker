@@ -47,6 +47,6 @@ export async function productFilesZip(prepared) {
   if(!prepared.files.length)throw new Error('No available images to download.');
   const {default:JSZip}=await import('jszip');const zip=new JSZip();
   for(const file of prepared.files)zip.file(file.name,await file.arrayBuffer());
-  zip.file('products.txt',prepared.entries.map(p=>`${p.name}\nProduct #${p.id}\nFile: ${p.filename}`).join('\n\n')+'\n');
+  zip.file('products.txt',prepared.details ? prepared.details+'\n\n'+prepared.entries.map(p=>p.filename).join('\n') : prepared.entries.map(p=>`${p.name}\nProduct #${p.id}\nFile: ${p.filename}`).join('\n\n')+'\n');
   return zip.generateAsync({type:'blob',compression:'STORE'});
 }
