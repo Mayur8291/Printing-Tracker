@@ -45,7 +45,7 @@ function CampaignBanners({customer,environment,onOpen}) {
   </section>;
 }
 
-function ProductFeed({category,brand,categoryName,brandName,customer,term='',reel=false,role,environment,choices,selection,onToggle,onProduct,onGroup,onBrand,busy,selecting,positions}) {
+function ProductFeed({category,brand,categoryName,brandName,customer,term='',reel=false,role,environment,choices,selection,onToggle,onProduct,onGroup,onBrand,busy,selecting,positions,completeGroups}) {
   const section=useRef(null),strip=useRef(null),[visible,setVisible]=useState(!reel);
   useEffect(()=>{
     if(!reel)return;
@@ -55,7 +55,10 @@ function ProductFeed({category,brand,categoryName,brandName,customer,term='',ree
   const feed=useReadyFeed(['products',customer,category,brand,term],(sdk,page)=>sdk.readyMade({...scopeFilters({categoryId:category,brandId:brand}),...(term&&{search:term})},customer||null,page),visible);
   const thumbnail=useThumbnails(feed.rows,environment);
   const rows=feed.rows.map(row=>({...row,categoryId:category,brandId:brand,categoryName,brandName}));
-  const count=rows.filter(row=>selection.has(choiceKey(row))).length;
+  const groupKeys=completeGroups.get(JSON.stringify([category,brand]));
+  const groupRows=groupKeys||rows.map(choiceKey);
+  const count=groupRows.filter(key=>selection.has(key)).length;
+  const allSelected=count>0&&count===groupRows.length&&(!!groupKeys||!feed.hasNextPage);
   const horizontalKey=JSON.stringify([category,brand]);
   const restored=useRef(false);
   useEffect(()=>{
@@ -65,7 +68,7 @@ function ProductFeed({category,brand,categoryName,brandName,customer,term='',ree
   },[horizontalKey,rows.length,positions]);
   return <section className={reel?'rm-collection':'rm-collection-results'} ref={section} aria-label={brandName||'Product results'}>
     {reel&&<header className="rm-collection-header">
-      <input type="checkbox" aria-label={`Select all products in ${brandName}`} checked={!!count&&count===rows.length&&!feed.hasNextPage} ref={el=>{if(el)el.indeterminate=!!count&&(count!==rows.length||!!feed.hasNextPage);}} disabled={busy} onChange={()=>onGroup(brand,true,brandName)}/>
+      <input type="checkbox" aria-label={`Select all products in ${brandName}`} checked={allSelected} ref={el=>{if(el)el.indeterminate=count>0&&!allSelected;}} disabled={busy} onChange={()=>onGroup(brand,true,brandName)}/>
       <h3>{brandName}</h3><Button size="sm" variant="ghost" onClick={()=>onBrand(brand)}>View all</Button>
     </header>}
     {visible&&<>{feed.isLoading&&<p role="status">Loading products…</p>}
@@ -134,6 +137,8 @@ export default function ReadyMadeBrowser({category,brand,customer,term,environme
   },[category,categoryName,collapsed]);
   const lastChoices=useRef(choices);
   useEffect(()=>{if(lastChoices.current!==choices){active.current?.abort();active.current=null;setBusy(false);lastChoices.current=choices;}},[choices]);
+  const [completeGroups,setCompleteGroups]=useState(new Map());
+  useEffect(()=>setCompleteGroups(new Map()),[customer,sdk]);
   const selected=new Set(choices.map(choiceKey)),counts=new Map();
   for(const row of choices)counts.set(row.categoryId,(counts.get(row.categoryId)||0)+1);
   async function selectGroup(brandId,toggle=false,name=brandName) {
@@ -141,13 +146,18 @@ export default function ReadyMadeBrowser({category,brand,customer,term,environme
     const op=new AbortController();active.current=op;setBusy(true);setError('');
     const client=sdk.withSignal?.(op.signal)??sdk;
     try{
-      const items=[];
+      const items=[],complete=new Map();
       const groups=brandId||!category?[{id:brandId,name}]:await allPages(page=>client.categoryBrands(category,customer||null,page),op.signal);
       for(const group of groups){
         const products=await allPages(page=>client.readyMade({...scopeFilters({categoryId:category,brandId:group.id}),...(!toggle&&term&&{search:term})},customer||null,page),op.signal);
-        for(const row of products)items.push({...row,categoryId:category,brandId:group.id,categoryName,brandName:group.name});
+        const collection=products.map(row=>({...row,categoryId:category,brandId:group.id,categoryName,brandName:group.name}));
+        items.push(...collection);
+        if(toggle||!term)complete.set(JSON.stringify([category,group.id]),collection.map(choiceKey));
       }
-      if(!op.signal.aborted)change(current=>updateChoices(current,items,toggle));
+      if(!op.signal.aborted){
+        setCompleteGroups(old=>new Map([...old,...complete]));
+        change(current=>updateChoices(current,items,toggle));
+      }
     }catch(e){if(!op.signal.aborted)setError(e.message||'Could not load all products. Please retry.');}
     finally{if(active.current===op){active.current=null;setBusy(false);}}
   }
@@ -155,7 +165,7 @@ export default function ReadyMadeBrowser({category,brand,customer,term,environme
     if(!row.categoryId||!row.brandId){setMatch({row,intent});return;}
     (intent==='toggle'?onToggle:onProduct)(row);
   }
-  const props={category,categoryName,brandName,environment,role,customer,choices,selection:selected,onToggle:row=>act(row,'toggle'),onProduct:row=>act(row,'open'),onGroup:selectGroup,onBrand,busy,selecting:selectMode||choices.length>0,positions};
+  const props={category,categoryName,brandName,environment,role,customer,choices,selection:selected,onToggle:row=>act(row,'toggle'),onProduct:row=>act(row,'open'),onGroup:selectGroup,onBrand,busy,selecting:selectMode||choices.length>0,positions,completeGroups};
   const tiles=<>{cats.isLoading&&<p role="status">Loading categories…</p>}
     {!cats.isLoading&&!cats.error&&!cats.rows.length&&<p>No categories available.</p>}
     <div className={category?'rm-rail-items':'rm-grid'}>{cats.rows.map(row=><button type="button" key={row.id} className="rm-card" aria-pressed={row.id===category} onClick={()=>onCategory(row.id)}>
