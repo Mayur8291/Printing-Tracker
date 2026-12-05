@@ -6,7 +6,7 @@ import { putFile } from '@/squad/components/Media';
 import { safeMediaUrl, formatBytes } from '@/squad/components/mediaModel';
 import { getEnvironmentConfig } from '@/runtimeEnv';
 import { useSquadCommand } from '@/squad/data/hooks';
-const types = ['application/pdf', 'image/png', 'image/jpeg', 'text/plain'];
+const types = ['application/pdf', 'image/png', 'image/jpeg', 'text/plain', 'application/msword'];
 export default function TermsAttachmentField({
   sdk,
   environment,
@@ -32,12 +32,13 @@ export default function TermsAttachmentField({
     };
   }, []);
   function choose(e) {
-    const f = e.target.files?.[0];
+    let f = e.target.files?.[0];
+    if(f && /\.doc$/i.test(f.name) && (!f.type||f.type==='application/octet-stream'))f=new File([f],f.name,{type:'application/msword'});
     setError('');
     if (!f) return;
-    if (!types.includes(f.type) || f.size < 1 || f.size > 5242880) {
+    if ((f.type==='application/msword'&&!/\.doc$/i.test(f.name)) || !types.includes(f.type) || f.size < 1 || f.size > 5242880) {
       e.target.value = '';
-      setError('Choose a PDF, PNG, JPEG or UTF-8 text file up to 5 MB.');
+      setError('Choose a PDF, DOC, PNG, JPEG or UTF-8 text file up to 5 MB.');
       return;
     }
     intent.current = {
@@ -48,6 +49,12 @@ export default function TermsAttachmentField({
     onChange(null);
     onBusyChange?.(true);
   }
+  useEffect(()=>{
+    if(file && canWrite && intent.current && !intent.current.started){
+      intent.current.started=true;
+      void upload();
+    }
+  },[file,canWrite]);
   async function upload() {
     if (!file || !canWrite || lock.current) return;
     lock.current = true;
@@ -93,9 +100,7 @@ export default function TermsAttachmentField({
           resource: result.resource,
           record_id: result.record_id,
           field: result.field,
-          ...(result.pointer !== undefined ? {
-            pointer: result.pointer
-          } : {})
+          pointer:result.pointer??''
         });
         setFile(null);
         intent.current = null;
@@ -110,9 +115,9 @@ export default function TermsAttachmentField({
       }
     }
   }
-  return <div className="space-y-3 rounded-lg border p-4"><Field label="Terms attachment (optional)" hint="PDF, PNG, JPEG or UTF-8 text, up to 5 MB. Files are checked before adding them to the catalogue."><input type="file" accept={types.join(',')} onChange={choose} disabled={!canWrite || !!phase} className="block w-full text-sm file:mr-3 file:rounded-md file:border-0 file:bg-muted file:px-3 file:py-2 file:text-foreground" /></Field>
+  return <div className="space-y-3 rounded-lg border p-4"><Field label="Terms attachment (optional)" hint="PDF, DOC, PNG, JPEG or UTF-8 text, up to 5 MB. Files are checked before adding them to the catalogue."><input type="file" accept={types.join(',')+',.doc'} onChange={choose} disabled={!canWrite || !!phase} className="block w-full text-sm file:mr-3 file:rounded-md file:border-0 file:bg-muted file:px-3 file:py-2 file:text-foreground" /></Field>
  {value && <div className="flex items-center justify-between gap-3 text-sm"><span className="flex items-center gap-2"><FileText className="size-4" />Terms attachment ready</span><Button type="button" variant="ghost" disabled={!canWrite || !!phase} onClick={() => onChange(null)}>Remove from catalogue</Button></div>}
- {file && <div className="flex flex-wrap items-center gap-3"><p className="min-w-0 break-all text-sm">{file.name} · {formatBytes(file.size)}</p><Button type="button" variant="outline" onClick={upload} disabled={!canWrite || !!phase}><UploadCloud className="size-4" />{phase || 'Upload terms attachment'}</Button>{!phase && <Button type="button" variant="ghost" onClick={() => {
+ {file && <div className="flex flex-wrap items-center gap-3"><p className="min-w-0 break-all text-sm">{file.name} · {formatBytes(file.size)}</p><Button type="button" variant="outline" onClick={upload} disabled={!canWrite || !!phase}><UploadCloud className="size-4" />{phase || 'Retry upload'}</Button>{!phase && <Button type="button" variant="ghost" onClick={() => {
         setFile(null);
         intent.current = null;
         setError('');

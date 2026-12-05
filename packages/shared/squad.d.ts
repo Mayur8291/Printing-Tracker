@@ -562,6 +562,7 @@ export interface InboxNotification {id:EntityId;title:string;body:string;topic:s
 export type DocumentKind='catalogue'|'delivery_challan'|'tailor_weekly';
 export type DocumentState='queued'|'rendering'|'ready'|'failed'|'expired'|'legacy_pending';
 export interface CatalogueDocumentRequest {
+ grid_columns?:2|3|4;
  selection?:{category_ids?:EntityId[];brand_ids?:EntityId[];class_ids?:EntityId[];exclude_category_ids?:EntityId[];exclude_brand_ids?:EntityId[];exclude_class_ids?:EntityId[];parent_category?:string};
  markup?:Markup;company_name?:string;company_desc?:string;display_stock?:boolean;bank_details?:boolean;full_name?:string;account_no?:string;ifsc?:string;
  display_address?:boolean;building_name?:string;area?:string;remarks?:string;terms?:string;terms_reference?:MediaReferenceInput;delivery?:'download'|'email';

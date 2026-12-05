@@ -13,7 +13,7 @@ import {allPages,choiceKey,scopeFilters,updateChoices} from './readyMadeSelectio
 import './ready-made-browser.css';
 
 const reference = row => row.image ?? row.images?.find(image=>image.status==='ready');
-function useThumbnails(rows, environment) {
+export function useThumbnails(rows, environment) {
   const grants=useMediaGrants(rows.map(reference).filter(ref=>ref?.status==='ready'));
   const urls=new Map(grants.data?.map(grant=>[referenceKey(grant),safeMediaUrl(grant.url,getEnvironmentConfig(environment).url)]));
   return item=>urls.get(referenceKey(reference(item)));
@@ -45,7 +45,7 @@ function CampaignBanners({customer,environment,onOpen}) {
   </section>;
 }
 
-function ProductFeed({category,brand,categoryName,brandName,customer,term='',reel=false,role,environment,choices,selection,onToggle,onProduct,onGroup,onBrand,busy,selecting,positions,completeGroups}) {
+function ProductFeed({category,brand,categoryName,brandName,customer,term='',reel=false,role,environment,choices,selection,onToggle,onProduct,onGroup,onBrand,busy,selecting,positions,completeGroups,onCatalogue}) {
   const section=useRef(null),strip=useRef(null),[visible,setVisible]=useState(!reel);
   useEffect(()=>{
     if(!reel)return;
@@ -69,7 +69,7 @@ function ProductFeed({category,brand,categoryName,brandName,customer,term='',ree
   return <section className={reel?'rm-collection':'rm-collection-results'} ref={section} aria-label={brandName||'Product results'}>
     {reel&&<header className="rm-collection-header">
       <input type="checkbox" aria-label={`Select all products in ${brandName}`} checked={allSelected} ref={el=>{if(el)el.indeterminate=count>0&&!allSelected;}} disabled={busy} onChange={()=>onGroup(brand,true,brandName)}/>
-      <h3>{brandName}</h3><Button size="sm" variant="ghost" onClick={()=>onBrand(brand)}>View all</Button>
+      <h3>{brandName}</h3>{onCatalogue&&<Button size="sm" variant="ghost" aria-label={'Create catalogue for '+brandName} onClick={()=>onCatalogue({category_id:category,brand_id:brand})}>Catalogue</Button>}<Button size="sm" variant="ghost" onClick={()=>onBrand(brand)}>View all</Button>
     </header>}
     {visible&&<>{feed.isLoading&&<p role="status">Loading products…</p>}
       {!feed.isLoading&&!rows.length&&!feed.error&&<p>No products found.</p>}
@@ -94,7 +94,7 @@ function SearchMatches({customer,term,onCategory,onBrand}) {
   })}{query.error&&<Button variant="ghost" onClick={()=>query.refetch()}>Retry category and brand search</Button>}</div>;
 }
 
-function MatchProduct({row,customer,onChoose,onClose}) {
+export function MatchProduct({row,customer,onChoose,onClose}) {
   const matches=useSquadQuery(['ready-made-product-scopes',customer,row.id,row.categoryId,row.brandId],async({sdk,signal})=>{
     const [variants,categories,brands]=await Promise.all([
       allPages(page=>sdk.readyMadeVariants(row.id,customer||null,scopeFilters(row),page),signal),
@@ -165,7 +165,7 @@ export default function ReadyMadeBrowser({category,brand,customer,term,environme
     if(!row.categoryId||!row.brandId){setMatch({row,intent});return;}
     (intent==='toggle'?onToggle:onProduct)(row);
   }
-  const props={category,categoryName,brandName,environment,role,customer,choices,selection:selected,onToggle:row=>act(row,'toggle'),onProduct:row=>act(row,'open'),onGroup:selectGroup,onBrand,busy,selecting:selectMode||choices.length>0,positions,completeGroups};
+  const props={category,categoryName,brandName,environment,role,customer,choices,selection:selected,onToggle:row=>act(row,'toggle'),onProduct:row=>act(row,'open'),onGroup:selectGroup,onBrand,busy,selecting:selectMode||choices.length>0,positions,completeGroups,onCatalogue};
   const tiles=<>{cats.isLoading&&<p role="status">Loading categories…</p>}
     {!cats.isLoading&&!cats.error&&!cats.rows.length&&<p>No categories available.</p>}
     <div className={category?'rm-rail-items':'rm-grid'}>{cats.rows.map(row=><button type="button" key={row.id} className="rm-card" aria-pressed={row.id===category} onClick={()=>onCategory(row.id)}>
@@ -176,7 +176,7 @@ export default function ReadyMadeBrowser({category,brand,customer,term,environme
   return <div className="rm-browser">
     <header className="rm-browse-header">{category||results?<Button variant="ghost" onClick={()=>onCategory('')}><ArrowLeft/>All categories</Button>:<h2>Shop by category</h2>}
       {category&&<Button variant="ghost" aria-expanded={!collapsed} onClick={()=>setCollapsed(!collapsed)}>{collapsed?'Show categories':'Hide categories'}</Button>}
-      {onCatalogue&&<Button variant="outline" onClick={onCatalogue}>Download catalogue</Button>}</header>
+      {onCatalogue&&<Button variant="outline" onClick={()=>onCatalogue({category_id:category,brand_id:brand})}>Create catalogue</Button>}</header>
     {!category&&!results&&<CampaignBanners key={customer} customer={customer} environment={environment} onOpen={(destination,product)=>{onCategory(destination.categoryId||'');onBrand(destination.brandId||'');if(product)onProduct({...product,categoryId:destination.categoryId,brandId:destination.brandId});}}/>}
     {!category&&!results?tiles:<div className={category&&!collapsed?'rm-layout':''}>
       {category&&!collapsed&&<nav className="rm-rail" aria-label="Ready-made categories" ref={rail}>{tiles}</nav>}
@@ -194,7 +194,7 @@ export default function ReadyMadeBrowser({category,brand,customer,term,environme
       <strong aria-live="polite">{busy?'Selecting products…':`${choices.length} selected`}</strong>
       {choices.length>0&&<>{category&&<Button variant="secondary" disabled={busy} onClick={()=>selectGroup(brand)}>Select all</Button>}
         <Button variant="secondary" disabled={busy} onClick={()=>{if(window.confirm('Clear selected products and unfinished quantities?'))change(()=>[]);}}>Clear all</Button>
-        <Button variant="secondary" disabled={busy} onClick={onShare}>Share</Button>
+        <Button variant="secondary" disabled={busy} onClick={onShare}>Quick Share</Button>
         {onSizes&&<Button disabled={busy} onClick={needsCustomer?onPickCustomer:onSizes}>{needsCustomer?'Choose customer for sizes':'Choose sizes'}</Button>}</>}
       {undo&&<Button variant="secondary" disabled={busy} onClick={undo}>Undo</Button>}
       {error&&<p role="alert">{error}</p>}
