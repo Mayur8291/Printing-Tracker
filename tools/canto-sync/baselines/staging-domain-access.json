@@ -8928,6 +8928,18 @@
     ],
     [
       "canto_api",
+      "v1_category_brands",
+      "p_category_id bigint, p_customer_id bigint, p_cursor text, p_limit integer",
+      "postgres",
+      false,
+      [
+        "search_path=pg_catalog"
+      ],
+      "{postgres=X/postgres,sa_app=X/postgres}",
+      "eb9db55595a74dcc57b94cb8e104f710"
+    ],
+    [
+      "canto_api",
       "v1_color_save",
       "p_target_kind text, p_target_id bigint, p_name text, p_hex text, p_idempotency_key uuid",
       "postgres",
@@ -15059,6 +15071,18 @@
       ],
       "{sa_executor=X/sa_executor,sa_app=X/sa_executor}",
       "7affd53bf287272509e08e6e8797817e"
+    ],
+    [
+      "sa_domain",
+      "v1_category_brands",
+      "p_category_id bigint, p_customer_id bigint, p_cursor text, p_limit integer",
+      "sa_executor",
+      true,
+      [
+        "search_path=pg_catalog"
+      ],
+      "{sa_executor=X/sa_executor,sa_app=X/sa_executor}",
+      "54e39b63035ba3061c4a6d371e549149"
     ],
     [
       "sa_domain",

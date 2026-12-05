@@ -9,7 +9,7 @@ export function CatalogueFilter({sdk,identity,environment,customerId,kind,value,
  return <div className="min-w-44 space-y-2"><SelectField label={label} value={value||''} onChange={e=>onChange(e.target.value)}><option value="">All {label.toLowerCase()}</option>{value&&!result.data?.data?.some(r=>r.id===value)&&<option value={value}>Selected #{value}</option>}{result.data?.data?.map(r=><option key={r.id} value={r.id}>{r.name}</option>)}</SelectField>{result.error&&<p role="alert" className="text-xs text-destructive">{result.error.message}</p>}{(stack.length>1||result.data?.next_cursor)&&<div className="flex gap-2"><Button type="button" variant="ghost" size="sm" disabled={stack.length===1||result.isFetching} onClick={()=>setStack(stack.slice(0,-1))}>Previous choices</Button><Button type="button" variant="ghost" size="sm" disabled={!result.data?.next_cursor||result.isFetching} onClick={()=>setStack([...stack,result.data.next_cursor])}>More choices</Button></div>}</div>;
 }
 
-export function catalogueDestination(search){
+export function catalogueDestination(search,role){
  const query=new URLSearchParams(search),id=key=>{const value=query.get(key);return value&&/^[1-9][0-9]{0,18}$/.test(value)&&(value.length<19||value<='9223372036854775807')?value:'';};
- return {tab:query.get('type')==='ready-made'?'ready-made':'custom',brand:id('brand_id'),category:id('category_id'),classId:id('class_id')};
+ return {tab:Number(role)===2||query.get('type')==='custom'?'custom':'ready-made',brand:id('brand_id'),category:id('category_id'),classId:id('class_id')};
 }
