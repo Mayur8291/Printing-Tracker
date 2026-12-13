@@ -1,3 +1,4 @@
+import { orderLabel } from '../../orderNumber.js';
 import React, { useState } from 'react';
 import { ArrowLeft, ArrowUpRight, ClipboardCheck, PackageCheck, Scissors, Factory, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -115,7 +116,7 @@ function ProductionQueue({
   }] : [{
     key: 'id',
     label: 'Work item',
-    render: r => <div><Button variant="link" className="h-auto p-0" onClick={() => onNavigate(`/squad/production/${mode}/${r.id}`)}>Item #{r.id}<ArrowUpRight /></Button><p className="mt-1 text-xs text-muted-foreground">Order #{r.order_id}{r.sample ? ' · Sample' : ''}</p></div>
+    render: r => <div><Button variant="link" className="h-auto p-0" onClick={() => onNavigate(`/squad/production/${mode}/${r.id}`)}>Item #{r.id}<ArrowUpRight /></Button><p className="mt-1 text-xs text-muted-foreground">Order {orderLabel(r, r.order_id)}{r.sample ? ' · Sample' : ''}</p></div>
   }, {
     key: 'due_at',
     label: 'Due',
@@ -154,7 +155,7 @@ function ProductionQueue({
         }}>Clear</Button>}</form>}
       {(mode === 'factory' || canHistory) && <div className="sc1-order-actions">{mode === 'factory' && <Button variant="outline" onClick={() => onNavigate('/squad/orders')}>Order checklists</Button>}{canHistory && <Button variant="outline" onClick={() => onNavigate('/squad/production/deliveries')}>Delivery history</Button>}</div>}
       <QueryState query={query} empty={!rows.length} />
-      {!query.loading && !query.error && rows.length > 0 && <Surface skin="core" className="sc1-order-list sc1-prod-list">{rows.map(r => <ScottWorkCard key={r.id} title={`Item #${r.id}`} caption={`Order #${r.order_id}${r.sample ? ' · Sample' : ''}`} onOpen={() => onNavigate(`/squad/production/${mode}/${r.id}`)} badges={<>{r.held ? <Badge tone="warning">On hold</Badge> : <Badge>{r.stock_status ? r.stock_status.charAt(0).toUpperCase() + r.stock_status.slice(1).replaceAll('_', ' ') : 'In progress'}</Badge>}{r.prime && <Badge tone="warning">Priority</Badge>}</>} lines={<p className="sc1-caption">Due <DateText value={r.due_at} /></p>} counts={[['Cut', r.cut], ['Inspected', r[mode === 'factory' ? 'sewn' : 'inspected']], ['Dispatched', r.dispatched]]} />)}</Surface>}
+      {!query.loading && !query.error && rows.length > 0 && <Surface skin="core" className="sc1-order-list sc1-prod-list">{rows.map(r => <ScottWorkCard key={r.id} title={`Item #${r.id}`} caption={`Order ${orderLabel(r, r.order_id)}${r.sample ? ' · Sample' : ''}`} onOpen={() => onNavigate(`/squad/production/${mode}/${r.id}`)} badges={<>{r.held ? <Badge tone="warning">On hold</Badge> : <Badge>{r.stock_status ? r.stock_status.charAt(0).toUpperCase() + r.stock_status.slice(1).replaceAll('_', ' ') : 'In progress'}</Badge>}{r.prime && <Badge tone="warning">Priority</Badge>}</>} lines={<p className="sc1-caption">Due <DateText value={r.due_at} /></p>} counts={[['Cut', r.cut], ['Inspected', r[mode === 'factory' ? 'sewn' : 'inspected']], ['Dispatched', r.dispatched]]} />)}</Surface>}
       <Pagination loading={query.loading} cursor={query.data?.next_cursor} hasPrevious={page.hasPrevious} onPrevious={page.previous} onNext={() => page.next(query.data?.next_cursor)} />
     </div>;
   }
@@ -207,7 +208,7 @@ function ProductionDetail(props) {
       idempotencyKey: key
     }));
   };
-  const subtitle = detail ? `${detail.product?.name ? detail.product.name + ' · ' : ''}Order #${detail.order_id}${detail.sample || detail.sample_order ? ' · Sample' : ''}` : 'Work details';
+  const subtitle = detail ? `${detail.product?.name ? detail.product.name + ' · ' : ''}Order ${orderLabel(detail, detail.order_id)}${detail.sample || detail.sample_order ? ' · Sample' : ''}` : 'Work details';
   const refresh = () => {
     setValues({});
     query.refresh();
@@ -444,7 +445,7 @@ function AdminProductionOverview({
       page.reset();
     }} />
     <QueryState query={query} empty={!rows.length} />
-    {rows.length > 0 && <Surface skin="core" className="sc1-order-list sc1-prod-list">{rows.map(r => <ScottWorkCard key={r.id} title={`Order #${r.id}`} onOpen={() => onNavigate(`/squad/orders/${r.id}`)} badges={r.worker_id ? <Badge tone="warning">Also assigned to job worker #{r.worker_id}</Badge> : null} lines={<p className="sc1-caption">Factory manager #{r.factory_manager_id} · Due <DateText value={r.due_on} /></p>} counts={[['Ordered', r.total_quantity], ['Cut', r.cut_quantity], ['Inspected', r.sewn_quantity], ['Dispatched', r.dispatched_quantity]]} />)}</Surface>}
+    {rows.length > 0 && <Surface skin="core" className="sc1-order-list sc1-prod-list">{rows.map(r => <ScottWorkCard key={r.id} title={`Order ${orderLabel(r)}`} onOpen={() => onNavigate(`/squad/orders/${r.id}`)} badges={r.worker_id ? <Badge tone="warning">Also assigned to job worker #{r.worker_id}</Badge> : null} lines={<p className="sc1-caption">Factory manager #{r.factory_manager_id} · Due <DateText value={r.due_on} /></p>} counts={[['Ordered', r.total_quantity], ['Cut', r.cut_quantity], ['Inspected', r.sewn_quantity], ['Dispatched', r.dispatched_quantity]]} />)}</Surface>}
     <Pagination loading={query.loading} cursor={query.data?.next_cursor} hasPrevious={page.hasPrevious} onPrevious={page.previous} onNext={() => page.next(query.data?.next_cursor)} />
   </div>;
   return <div className="space-y-5"><PageHeader title="Production overview" description="Review assigned factory orders and their recorded progress." /><Panel title="Factory orders" description="Allocation and work recording remain with their operational personas." actions={<Select aria-label="Order status" value={state} onChange={e => {
@@ -453,7 +454,7 @@ function AdminProductionOverview({
     }}><option value="pending">Pending</option><option value="completed">Completed</option></Select>}><QueryState query={query} empty={!rows.length} />{rows.length > 0 && <DataTable rows={rows} columns={[{
         key: 'id',
         label: 'Order',
-        render: r => <Button variant="link" onClick={() => onNavigate(`/squad/orders/${r.id}`)}>#{r.id}<ArrowUpRight /></Button>
+        render: r => <Button variant="link" onClick={() => onNavigate(`/squad/orders/${r.id}`)}>{orderLabel(r)}<ArrowUpRight /></Button>
       }, {
         key: 'factory_manager_id',
         label: 'Factory manager',

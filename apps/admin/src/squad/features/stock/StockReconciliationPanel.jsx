@@ -1,3 +1,4 @@
+import { orderLabel } from '../../orderNumber.js';
 import React, { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -55,7 +56,8 @@ function DealerReview({
       render: r => `#${r.id}`
     }, {
       key: 'order_id',
-      label: 'Order'
+      label: 'Order',
+      render: r => orderLabel(r, r.order_id, '')
     }, {
       key: 'size_id',
       label: 'Size record'

@@ -24,7 +24,7 @@ export function exportColumns(kind) {
     label: 'Address',
     value: r => [r.address?.address, r.address?.city, r.address?.state, r.address?.zip_code].filter(Boolean).join(', ')
   }, cell('last_order_at', 'Last order')];
-  if (['order_items', 'custom_items', 'rmp_items'].includes(kind)) return [cell('id', 'Item ID'), cell('order_id', 'Order ID'), {
+  if (['order_items', 'custom_items', 'rmp_items'].includes(kind)) return [cell('id', 'Item ID'), cell('order_id', 'Order ID'), cell('order_number', 'Order Number'), {
     key: 'customer',
     label: 'Customer',
     value: r => r.customer?.name

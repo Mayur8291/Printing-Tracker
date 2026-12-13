@@ -1,3 +1,4 @@
+import { orderLabel } from '../../orderNumber.js';
 import React,{useState} from 'react';
 import {ArrowUpRight,RefreshCw,Search} from 'lucide-react';
 import {Button} from '@/components/ui/button';
@@ -20,7 +21,7 @@ export function OperationalItemsPanel({sdk,identity,environment,tailorId,onNavig
  const open=r=>onNavigate(role===0?`/squad/orders/${r.order_id}`:`/squad/production/${[2,4].includes(role)?'factory':'inspection'}/${r.id}`);
  const tone=r=>r.needs_reconciliation?'warning':r.completed?'success':'neutral';
  const stateLabel=r=>r.needs_reconciliation?'Needs review':r.completed?'Completed':'Pending';
- const columns=[{key:'id',label:'Work item',render:r=><div className="min-w-[160px]"><Button variant="link" className="h-auto p-0" onClick={()=>open(r)}>Item #{r.id}<ArrowUpRight/></Button><p className="mt-1 text-xs text-muted-foreground">{r.product_name||`Order #${r.order_id}`}</p></div>},
+ const columns=[{key:'id',label:'Work item',render:r=><div className="min-w-[160px]"><Button variant="link" className="h-auto p-0" onClick={()=>open(r)}>Item #{r.id}<ArrowUpRight/></Button><p className="mt-1 text-xs text-muted-foreground">{r.product_name||`Order ${orderLabel(r, r.order_id)}`}</p></div>},
   {key:'assigned',label:'Assigned'},{key:'inspected',label:'Inspected'},
   {key:'due_at',label:'Due',render:r=><span className="whitespace-nowrap"><DateText value={r.due_at}/></span>},
   {key:'completed',label:'Status',render:r=><Status tone={tone(r)}>{stateLabel(r)}</Status>}];
@@ -36,7 +37,7 @@ export function OperationalItemsPanel({sdk,identity,environment,tailorId,onNavig
   <QueryState query={query} empty={!rows.length}/>
   {!query.loading&&!query.error&&rows.length>0&&<Surface skin="core" className="sc1-order-list">{rows.map(r=><Card as="article" className="sc1-order sc1-order-tap" key={r.id}>
    <div className="sc1-order-top">
-    <div className="sc1-grow"><p className="sc1-caption">{r.product_name||`Order #${r.order_id}`}</p><h3><button type="button" className="sc1-order-open" onClick={()=>open(r)}>Item #{r.id}</button></h3></div>
+    <div className="sc1-grow"><p className="sc1-caption">{r.product_name||`Order ${orderLabel(r, r.order_id)}`}</p><h3><button type="button" className="sc1-order-open" onClick={()=>open(r)}>Item #{r.id}</button></h3></div>
     <Badge tone={tone(r)}>{stateLabel(r)}</Badge>
     <span className="sc1-order-chevron" aria-hidden="true"><Icon name="chevron-right" size={20}/></span>
    </div>

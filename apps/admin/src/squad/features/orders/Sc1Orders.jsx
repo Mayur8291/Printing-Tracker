@@ -1,3 +1,4 @@
+import { orderLabel } from '../../orderNumber.js';
 // Scott One presentation for order lists and detail. Data, filters and permissions stay with the callers.
 import { useEffect, useState } from "react";
 import { RefreshCw } from "lucide-react";
@@ -24,7 +25,7 @@ export function Sc1OrderCard({ order, onOpen }) {
     <div className="sc1-order-top">
       <span className="sc1-order-symbol"><Icon name="orders" /></span>
       <div className="sc1-grow"><p className="sc1-caption">{ORDER_TYPES[order.type] ?? "Order"}{order.is_prime ? " · Priority" : ""}</p>
-        <h3><button type="button" className="sc1-order-open" onClick={onOpen}>Order #{order.id}</button></h3></div>
+        <h3><button type="button" className="sc1-order-open" onClick={onOpen}>Order {orderLabel(order)}</button></h3></div>
       <Badge tone={tone(status)}>{status}</Badge>
     </div>
     {orderParties(order).map((party, index) => <div className="sc1-order-party" key={`${party.label}-${index}`}>
@@ -84,7 +85,7 @@ export function Sc1OrderHero({ order, onRefresh }) {
   return <Surface skin="commerce" className="sc1-order-detail-head">
     <Card tone="inverse" className="sc1-hero">
       <div className="sc1-order-top">
-        <div className="sc1-grow"><p className="sc1-caption">{ORDER_TYPES[order.type] ?? "Order"}{order.is_prime ? " · Priority" : ""}</p><h1 className="sc1-type-section">Order #{order.id}</h1></div>
+        <div className="sc1-grow"><p className="sc1-caption">{ORDER_TYPES[order.type] ?? "Order"}{order.is_prime ? " · Priority" : ""}</p><h1 className="sc1-type-section">Order {orderLabel(order)}</h1></div>
         <Badge tone={tone(status)}>{status}</Badge>
         <button type="button" className="sc1-icon-button" aria-label="Refresh order" onClick={onRefresh}><RefreshCw className="size-5" aria-hidden="true" /></button>
       </div>

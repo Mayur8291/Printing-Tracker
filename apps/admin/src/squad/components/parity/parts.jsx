@@ -1,3 +1,4 @@
+import { orderLabel } from '../../orderNumber.js';
 import { useEffect, useRef, useState } from "react";
 import { Plus, RefreshCw, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -75,7 +76,7 @@ export function OrderCard({ order, onOpen, money, date, status }) {
     ["Total Order Value", order.total_amount != null ? money(order.total_amount) : null], ["Payment Status", order.payment_status != null ? (["Paid", "Unpaid", "Partially paid"][order.payment_status] ?? null) : null],
     ["Order Status", status], ["FACTORY MANAGER", "factory_manager_id" in order ? (order.factory_manager_id ? "Assigned" : "Yet to be assigned") : null]].filter(([, v]) => v != null && v !== "");
   return <button type="button" className="squad-order-card" onClick={onOpen}>
-    <header><strong>Order No: {order.id}</strong>{order.is_prime && <span className="squad-chip">PRIORITY</span>}</header>
+    <header><strong>Order No: {orderLabel(order, order.id, '')}</strong>{order.is_prime && <span className="squad-chip">PRIORITY</span>}</header>
     <div className="space-y-2 border-b pb-3 text-left">{orderParties(order).map((party, index) => <div key={`${party.label}-${index}`} className="min-w-0"><p className="text-xs text-muted-foreground">{party.label}</p><p className="break-words text-base font-semibold">{party.name}</p>{party.contact && <p className="break-words text-sm text-muted-foreground">{party.contact}</p>}</div>)}</div>
     <dl>{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
   </button>;
