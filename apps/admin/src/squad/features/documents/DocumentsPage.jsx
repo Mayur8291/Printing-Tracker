@@ -1,3 +1,4 @@
+import { orderLabel } from '../../orderNumber.js';
 import PdfShareDialog from './PdfShareDialog';
 import {documentCardDetails} from './document-presentation';
 import {catalogueProgress} from './catalogue-progress';
@@ -243,7 +244,7 @@ function ChallanRequest({
       }, {
         key: 'order_id',
         label: 'Order',
-        render: r => `#${r.order_id}`
+        render: r => orderLabel(r, r.order_id)
       }, {
         key: 'occurred_at',
         label: 'Date',

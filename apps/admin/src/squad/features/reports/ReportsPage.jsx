@@ -1,3 +1,4 @@
+import { orderLabel, resolveOrderFilter } from '../../orderNumber.js';
 import FactoryScopePicker from './FactoryScopePicker';
 import React, { useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -97,7 +98,7 @@ function SalesReport({
   }] : itemReport ? [{
     key: 'id',
     label: 'Item',
-    render: r => <Button type="button" variant="link" className="h-auto p-0" onClick={() => onNavigate(`/squad/orders/${r.order_id}`)}>#{r.id} · Order #{r.order_id}</Button>
+    render: r => <Button type="button" variant="link" className="h-auto p-0" onClick={() => onNavigate(`/squad/orders/${r.order_id}`)}>#{r.id} · Order {orderLabel(r, r.order_id)}</Button>
   }, {
     key: 'customer',
     label: 'Customer',
@@ -169,10 +170,11 @@ function SalesReport({
           }}>{SALES_REPORTS.map(([key, label]) => <option key={key} value={key}>{label}</option>)}</Select></Field><PeriodControls onApply={p => {
           setPeriod(p);
           page.reset();
-        }} /><form onSubmit={e => {
+        }} /><form onSubmit={async e => {
           e.preventDefault();
           try {
-            setFilters(salesFilters(draft));
+            const order_id = await resolveOrderFilter(sdk, draft.order_id);
+            setFilters(salesFilters({...draft, order_id}));
             page.reset();
             setError('');
           } catch (cause) {
@@ -188,7 +190,7 @@ function SalesReport({
                 }))}><option value="">Customers and dealers</option><option value="3">Customers</option><option value="10">Dealers</option></Select></Field></>}{kind === 'customers' && <Field label="Compare with"><Select value={draft.comparison || ''} onChange={e => setDraft(v => ({
                 ...v,
                 comparison: e.target.value
-              }))}><option value="">No comparison</option>{['previous_period', 'weekly', 'monthly', 'quarterly', 'yearly'].map(v => <option key={v} value={v}>{v.replaceAll('_', ' ')}</option>)}</Select></Field>}{itemReport && <><Field label="Order number"><Input inputMode="numeric" value={draft.order_id || ''} onChange={e => setDraft(v => ({
+              }))}><option value="">No comparison</option>{['previous_period', 'weekly', 'monthly', 'quarterly', 'yearly'].map(v => <option key={v} value={v}>{v.replaceAll('_', ' ')}</option>)}</Select></Field>}{itemReport && <><Field label="Order number"><Input value={draft.order_id || ''} onChange={e => setDraft(v => ({
                   ...v,
                   order_id: e.target.value
                 }))} /></Field><Field label="Item number"><Input inputMode="numeric" value={draft.item_id || ''} onChange={e => setDraft(v => ({

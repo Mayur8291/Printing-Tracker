@@ -1,3 +1,4 @@
+import { orderLabel } from '../../orderNumber.js';
 import React, { useState } from 'react';
 import { ArrowLeft, ArrowUpRight, Check, ArrowRight, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -78,7 +79,7 @@ function JobQueue({
       {rows.length > 0 && <Surface skin="commerce" className="sc1-order-list">{rows.map(r => <Card as="article" className="sc1-order sc1-order-tap" key={r.id}>
         <div className="sc1-order-top">
           <span className="sc1-order-symbol"><Icon name="orders" /></span>
-          <div className="sc1-grow"><h3><button type="button" className="sc1-order-open" onClick={() => onNavigate(`/squad/job-work/${r.id}`)}>Order #{r.id}</button></h3></div>
+          <div className="sc1-grow"><h3><button type="button" className="sc1-order-open" onClick={() => onNavigate(`/squad/job-work/${r.id}`)}>Order {orderLabel(r)}</button></h3></div>
           <Badge tone={r.worker_status === 1 ? 'success' : 'warning'}>{r.worker_status === 1 ? 'Completed' : 'In progress'}</Badge>
         </div>
         <div className="sc1-order-party"><span className="sc1-caption">Assignment</span><strong>{r.worker_id ? `Job worker #${r.worker_id}` : 'Not assigned to job work'}</strong></div>
@@ -98,7 +99,7 @@ function JobQueue({
       }}><Input aria-label="Search orders" placeholder="Search orders…" value={search} onChange={e => setSearch(e.target.value)} /><Button variant="outline">Search</Button><label className="flex items-center gap-2 text-sm"><Input type="checkbox" className="size-4" checked={priority} onChange={e=>{setPriority(e.target.checked);page.reset();}}/>Priority only</label><div className="min-w-44"><Select aria-label="Sort job orders" value={sort} onChange={e=>{setSort(e.target.value);page.reset();}}><option value="id_desc">Newest orders</option><option value="due_asc">Due soonest</option><option value="created_desc">Recently created</option></Select></div></form><QueryState query={query} empty={!query.data?.data.length} />{query.data?.data.length > 0 && <DataTable rows={query.data.data} columns={[{
         key: 'id',
         label: 'Order',
-        render: r => <Button variant="link" className="h-auto p-0" onClick={() => onNavigate(`/squad/job-work/${r.id}`)}>#{r.id}<ArrowUpRight /></Button>
+        render: r => <Button variant="link" className="h-auto p-0" onClick={() => onNavigate(`/squad/job-work/${r.id}`)}>{orderLabel(r)}<ArrowUpRight /></Button>
       }, {
         key: 'due_on',
         label: 'Due',
@@ -135,7 +136,7 @@ function JobDetail({
     [reason, setReason] = useState('');
   const command = useOperationCommand(canWrite);
   const order = query.data;
-  return <div className={scott ? 'sc1-job space-y-4' : 'space-y-5'}><Button variant="ghost" className={scott ? 'sc1-desktop-only' : undefined} onClick={() => onNavigate('/squad/job-work')}><ArrowLeft />Back to job work</Button><PageHeader title={`Order #${id}`} description={order ? `${order.total_quantity} pieces · ${order.worker_id ? 'Assigned job work' : 'No job worker assigned'}` : 'Order details'} /><QueryState query={query} />{order && <>{order.worker_id && order.factory_manager_id && <Panel title="Assignment needs review"><p className="text-sm text-muted-foreground">This source order has both a factory and a job worker assignment. Ask the Production Coordinator to resolve the assignment before recording job work.</p></Panel>}<Panel title="Delivery commitment" description="Due-date changes retain the original commitment and reason."><p className="mb-4 text-sm">Current due date: <DateText value={order.due_on} /></p>{order.worker_id && !order.factory_manager_id && [2, 11].includes(role) && order.worker_due_change_allowed === true && !order.pending_change && <form onSubmit={e => {
+  return <div className={scott ? 'sc1-job space-y-4' : 'space-y-5'}><Button variant="ghost" className={scott ? 'sc1-desktop-only' : undefined} onClick={() => onNavigate('/squad/job-work')}><ArrowLeft />Back to job work</Button><PageHeader title={`Order ${orderLabel(order, id)}`} description={order ? `${order.total_quantity} pieces · ${order.worker_id ? 'Assigned job work' : 'No job worker assigned'}` : 'Order details'} /><QueryState query={query} />{order && <>{order.worker_id && order.factory_manager_id && <Panel title="Assignment needs review"><p className="text-sm text-muted-foreground">This source order has both a factory and a job worker assignment. Ask the Production Coordinator to resolve the assignment before recording job work.</p></Panel>}<Panel title="Delivery commitment" description="Due-date changes retain the original commitment and reason."><p className="mb-4 text-sm">Current due date: <DateText value={order.due_on} /></p>{order.worker_id && !order.factory_manager_id && [2, 11].includes(role) && order.worker_due_change_allowed === true && !order.pending_change && <form onSubmit={e => {
           e.preventDefault();
           command.run(JSON.stringify([order.version, due, reason]), key => sdk.saveWorkerDue(id, isoDate(due), requireReason(reason), {
             expectedVersion: order.version,
