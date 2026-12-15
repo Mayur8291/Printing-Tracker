@@ -60,6 +60,12 @@ export interface PeopleFilters {
   coordinator_id?:EntityId;dealer_id?:EntityId;zone_id?:EntityId;price_type_id?:EntityId;registered_by?:Array<0|1|2|3>;
   factory_id?:EntityId;manager_id?:EntityId;parent_tailor_id?:EntityId;
 }
+export type CoordinatorCustomerFilters = Omit<PeopleFilters, 'role'|'coordinator_id'|'factory_id'|'manager_id'|'parent_tailor_id'> & {
+  assignment?:'mine'|'all';customer_type?:'all'|'regular'|'end';
+};
+export interface CoordinatorCustomer extends Person {
+  assignment:'mine'|'other'|'unassigned';price_type:string|null;
+}
 export interface Reassignment {people:Array<SavedEntity & {previous_coordinator_id:EntityId|null;coordinator_id:EntityId}>;updated_pending_orders:number;completed_history_preserved:true}
 export type PaymentInstructions = {project_ref:string;auth_id:string;actor_id:EntityId;generation:string;order_id:EntityId} & ({state:'unavailable'}|{state:'available';revision:string;release_sha256:string;account_name:string;bank_name:string;account_number:string;ifsc:string;qr:null|{content_type:'image/png';base64:string;sha256:string;width:number;height:number}});
 export interface CoordinatorRequest extends SavedEntity {customer_id:EntityId;requested_coordinator_id:EntityId;state:'pending'|'approved'|'rejected'}
@@ -432,6 +438,7 @@ export function createSquadClient(supabase: RpcTransport): Readonly<{
   mediaManifest(references:MediaReferenceInput[]):ReturnType<ReturnType<typeof createSquadClient>['mediaGrants']>;
   mediaGrants(references:Array<Pick<MediaReference,'resource'|'record_id'|'field'|'pointer'|'variant'>>,options?:{download?:boolean}):Promise<{references:Array<Omit<MediaReference,'status'> & {status:MediaReference['status']|'unavailable'|'external_unavailable';url?:string;expires_in?:number;bytes?:string;content_type?:string;sha256?:string;version?:string;original_filename?:string|null}>;generation:string;as_of:string}>;
   saveProfile(fields: ProfileFields,command: Command): Promise<Me>;
+  coordinatorCustomers(filters?:CoordinatorCustomerFilters,page?:PageRequest):Promise<Page<CoordinatorCustomer>>;
   people(filters?:PeopleFilters,page?:PageRequest):Promise<Page<Person>>;
   person(id: EntityId): Promise<PersonDetail>;
   savePerson(id:EntityId|null,role:Persona,fields:PersonFields,command:Command|CreateCommand):Promise<PersonSaved>;
