@@ -1,3 +1,4 @@
+import {CountBadge, useFilterCounts, peopleArgs} from '../../components/FilterCounts';
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ResourceState } from "../../components";
@@ -11,15 +12,16 @@ import { Sc1StaffHead } from "../coordinators/Sc1Staff";
 export default function ChangeScPage({ sdk, identity, environment, canWrite, scott }) {
   const [filter, setFilter] = useState(""), [term, setTerm] = useState(""), [selected, setSelected] = useState({}), [open, setOpen] = useState(false);
   const filters = { role: 3, search: term, ...(filter ? { coordinator_id: filter } : {}) };
+  const totals=useFilterCounts([{key:'total',source:'people_list',args:peopleArgs(filters)}]);
   const list = useInfiniteSquadList(["change-sc", filters], (sdk, cursor) => sdk.people(filters, { cursor, limit: 30 }));
   const count = Object.keys(selected).length, all = list.rows.length > 0 && list.rows.every((p) => selected[p.id]);
   const search = (t) => { setTerm(t); setSelected({}); };
   const picker = <PeoplePicker sdk={sdk} identity={identity} environment={environment} kind="coordinators" label="Filter by Sales Co" name="filter" value={filter} onChange={(v) => { setFilter(v); setSelected({}); }} />;
   const update = count > 0 && <Button disabled={!canWrite} className={scott ? "w-full" : undefined} onClick={() => setOpen(true)}>Select SC to Update</Button>;
   return <div className={scott ? "space-y-4 sc1-staff" : "space-y-4"}>
-    {scott ? <Sc1StaffHead title="Change SC" caption={list.isLoading ? null : `${list.rows.length} customers shown`} searchLabel="Search Customers" onSearch={search} onRefresh={list.refetch} refreshing={list.isFetching} filters={picker} filterCount={filter ? 1 : 0} /> : <>
+    {scott ? <Sc1StaffHead title="Change SC" caption={<CountBadge value={totals.total}/>} searchLabel="Search Customers" onSearch={search} onRefresh={list.refetch} refreshing={list.isFetching} filters={picker} filterCount={filter ? 1 : 0} /> : <>
     {picker}
-    <SearchHeader title="Customers" count={list.isLoading ? null : list.rows.length} placeholder="Search Customers" onSearch={search} onRefresh={list.refetch} refreshing={list.isFetching} />
+    <SearchHeader title="Customers" count={totals.total} placeholder="Search Customers" onSearch={search} onRefresh={list.refetch} refreshing={list.isFetching} />
     </>}
     <div className="flex flex-wrap items-center gap-3">
       <label className={scott ? "sc1-staff-select" : "flex items-center gap-2 text-sm"}><input type="checkbox" checked={all} onChange={() => setSelected((cur) => selectVisiblePeople(cur, list.rows, !all))} />Select All</label>

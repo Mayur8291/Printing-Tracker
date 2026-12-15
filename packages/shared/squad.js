@@ -20,7 +20,7 @@ export class SquadError extends Error {
 }
 
 // Positive list: binding a query signal must never make a command cancellable.
-const CANCELLABLE_READS=new Set(`v1_cache_validate v1_cache_revision v1_home_catalog v1_me v1_app_bootstrap v1_audit_list v1_base_product_get v1_banners_list v1_catalog_options v1_catalog_search_options v1_category_brands v1_catalog_tree v1_configuration_quote v1_configurator_options v1_coordinator_requests v1_coordinator_request_receipt v1_cutting_detail v1_cutting_queue v1_dashboard v1_order_stats v1_people_order_counts v1_dealer_cancel_eligibility v1_dealer_customer_item_get v1_dealer_stock v1_deliveries_list v1_delivery_failures v1_dispatch_detail v1_dispatch_queue v1_dispatch_queue_filtered v1_document_get v1_documents_list v1_factories_list v1_factory_queue v1_import_status v1_integration_get v1_job_get v1_jobs_list v1_jobsheets_list v1_mail_settings_read v1_milestones_list v1_milestone_progress v1_notifications_list v1_operational_items v1_order_get v1_order_item_get v1_order_placement_receipt v1_orders_list v1_people_list v1_coordinator_customers v1_dealer_customer_count v1_person_get v1_payment_instructions v1_presets_list v1_product_images v1_production_progress v1_promotions_list v1_ratings_list v1_relationship_options v1_responsibilities_list v1_responsibility_get v1_rmp_detail v1_rmp_share v1_rmp_search v1_rmp_variants v1_sales_coordinator_metrics v1_sales_report v1_settings_read v1_tailor_earnings v1_tailor_leaderboard v1_tailor_work v1_task_assignees v1_task_get v1_tasks_list v1_work_metrics v1_warehouse_schedule_status v1_weekly_tailor_schedule_status v1_airtable_reports_status`.split(' '));
+const CANCELLABLE_READS=new Set(`v1_cache_validate v1_cache_revision v1_home_catalog v1_me v1_app_bootstrap v1_audit_list v1_base_product_get v1_banners_list v1_catalog_options v1_catalog_search_options v1_category_brands v1_catalog_tree v1_configuration_quote v1_configurator_options v1_coordinator_requests v1_coordinator_request_receipt v1_cutting_detail v1_cutting_queue v1_dashboard v1_order_stats v1_people_order_counts v1_dealer_cancel_eligibility v1_dealer_customer_item_get v1_dealer_stock v1_deliveries_list v1_delivery_failures v1_dispatch_detail v1_dispatch_queue v1_dispatch_queue_filtered v1_document_get v1_documents_list v1_factories_list v1_factory_queue v1_import_status v1_integration_get v1_job_get v1_jobs_list v1_jobsheets_list v1_mail_settings_read v1_milestones_list v1_milestone_progress v1_notifications_list v1_operational_items v1_order_get v1_order_item_get v1_order_placement_receipt v1_orders_list v1_filter_counts v1_people_list v1_coordinator_customers v1_dealer_customer_count v1_person_get v1_payment_instructions v1_presets_list v1_product_images v1_production_progress v1_promotions_list v1_ratings_list v1_relationship_options v1_responsibilities_list v1_responsibility_get v1_rmp_detail v1_rmp_share v1_rmp_search v1_rmp_variants v1_sales_coordinator_metrics v1_sales_report v1_settings_read v1_tailor_earnings v1_tailor_leaderboard v1_tailor_work v1_task_assignees v1_task_get v1_tasks_list v1_work_metrics v1_warehouse_schedule_status v1_weekly_tailor_schedule_status v1_airtable_reports_status`.split(' '));
 // React Native's AbortController polyfill may not provide throwIfAborted or reason.
 function checkAborted(signal){
   if(!signal?.aborted)return;
@@ -169,6 +169,25 @@ export function createSquadClient(supabase, options = {}) {
     coordinatorCustomers: (filters = {}, page = {}) => call("v1_coordinator_customers", {
       p_filters: filters, p_cursor: page.cursor ?? null, p_limit: page.limit ?? 30
     }),
+    async filterCounts(queries) {
+      // Equal options across rails share a query. Large selectors are read sequentially.
+      const pending=new Map(), result=Object.create(null);
+      for (const {source,args,key} of queries) {
+        const id=JSON.stringify([source,args]);
+        if (!pending.has(id)) pending.set(id,{source,args,key,keys:[]});
+        pending.get(id).keys.push(key);
+      }
+      const unique=Array.from(pending.values());
+      for (let i=0;i<unique.length;i+=20) {
+        const batch=unique.slice(i,i+20);
+        const {counts}=await call("v1_filter_counts",{p_queries:batch.map(({source,args,key})=>({source,args,key}))});
+        for (const {key,keys} of batch) {
+          const value=counts?.[key];
+          if (typeof value==="string" && /^[0-9]+$/.test(value)) for (const alias of keys) result[alias]=value;
+        }
+      }
+      return result;
+    },
     people: (filters = {}, page = {}) => call("v1_people_list", {
       p_role: filters.role ?? null, p_search: filters.search ?? "",
       p_cursor: page.cursor ?? null, p_limit: page.limit ?? 30,

@@ -1,3 +1,4 @@
+import {CountBadge, useFilterCounts} from '../../components/FilterCounts';
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ResourceState } from "../../components";
@@ -35,11 +36,11 @@ function Sc1StaffCards({ rows, onNavigate }) {
 }
 
 /** Title, optional heading action, search and staff-type chips for the Scott One staff directories. */
-function Sc1StaffToolbar({ title, action, search, onSearchChange, onSearch, tabs, tab, onTab, children }) {
+function Sc1StaffToolbar({ badges,title, action, search, onSearchChange, onSearch, tabs, tab, onTab, children }) {
   return <Surface skin="core" className="sc1-order-toolbar sc1-work-toolbar">
     <div className="sc1-order-heading sc1-flush"><h1 className="sc1-type-page">{title}</h1>{action}</div>
     <SearchField value={search} onChange={(value) => { onSearchChange(value.slice(0, 100)); if (!value) onSearch(""); }} onSubmit={(value) => onSearch(value.trim())} label={`Search ${title}`} placeholder={`Search ${title}`} />
-    {tabs.length > 1 && <div className="sc1-chip-rail" role="group" aria-label="Staff type">{tabs.map(({ key, label }) => <button type="button" key={key} className="sc1-rail-chip" aria-pressed={tab === key} onClick={() => onTab(key)}>{label}</button>)}</div>}
+    {tabs.length > 1 && <div className="sc1-chip-rail" role="group" aria-label="Staff type">{tabs.map(({ key, label }) => <button type="button" key={key} className="sc1-rail-chip" aria-pressed={tab === key} onClick={() => onTab(key)}>{label}<CountBadge value={badges['state.'+key]}/></button>)}</div>}
     {children}
   </Surface>;
 }
@@ -48,16 +49,17 @@ function Sc1StaffToolbar({ title, action, search, onSearchChange, onSearch, tabs
 export function TailorsPage({ sdk, identity, environment, canWrite, onNavigate, scott }) {
   const tabs = tailorTabs(identity.role);
   const [tab, setTab] = useState(tabs[0].key), [term, setTerm] = useState(""), [adding, setAdding] = useState(false), [search, setSearch] = useState("");
-  const cfg = tabs.find((t) => t.key === tab);
+  const badges=useFilterCounts(tabs.map(item=>({key:'state.'+item.key,source:'people_list',args:{role:item.role,search:item.key===tab?term:''}})));
+  const cfg = tabs.find(t=>t.key===tab);
   if (scott) return <div className="space-y-4">
-    <Sc1StaffToolbar title={cfg.label} search={search} onSearchChange={setSearch} onSearch={setTerm} tabs={tabs} tab={tab} onTab={(k) => { setTab(k); setTerm(""); setSearch(""); }}
+    <Sc1StaffToolbar badges={badges} title={cfg.label} search={search} onSearchChange={setSearch} onSearch={setTerm} tabs={tabs} tab={tab} onTab={(k) => { setTab(k); setTerm(""); setSearch(""); }}
       action={tab === "tailors" && <button type="button" className="sc1-text-action" onClick={() => onNavigate("/squad/reports")}>Leaderboard</button>} />
     <StaffList key={tab} roleCfg={cfg} term={term} onNavigate={onNavigate} empty={cfg.empty} scott />
     {cfg.canAdd && <Fab label={cfg.add} onClick={() => setAdding(true)} />}
     {adding && <PersonForm {...{ sdk, identity, environment, canWrite }} allowedRoles={[cfg.role]} onClose={() => setAdding(false)} onSaved={() => setAdding(false)} />}
   </div>;
   return <div className="space-y-4">
-    {tabs.length > 1 && <CountTabs tabs={tabs.map(({ key, label }) => ({ key, label }))} value={tab} onChange={(k) => { setTab(k); setTerm(""); }} />}
+    {tabs.length > 1 && <CountTabs counts={badges} tabs={tabs.map(({ key, label }) => ({ key, label }))} value={tab} onChange={(k) => { setTab(k); setTerm(""); }} />}
     <SearchHeader title={cfg.label} placeholder={`Search ${cfg.label}`} onSearch={setTerm} />
     {tab === "tailors" && <div><Button variant="outline" size="sm" onClick={() => onNavigate("/squad/reports")}>Preview Leaderboard</Button></div>}
     <StaffList key={tab} roleCfg={cfg} term={term} onNavigate={onNavigate} empty={cfg.empty} />
@@ -70,9 +72,10 @@ export function TailorsPage({ sdk, identity, environment, canWrite, onNavigate, 
 export function DeliveryPage({ sdk, identity, environment, canWrite, onNavigate, scott }) {
   const tabs = deliveryTabs();
   const [tab, setTab] = useState(tabs[0].key), [term, setTerm] = useState(""), [adding, setAdding] = useState(false), [search, setSearch] = useState("");
-  const cfg = tabs.find((t) => t.key === tab);
+  const badges=useFilterCounts(tabs.map(item=>({key:'state.'+item.key,source:'people_list',args:{role:item.role,search:item.key===tab?term:''}})));
+  const cfg = tabs.find(t=>t.key===tab);
   if (scott) return <div className="space-y-4">
-    <Sc1StaffToolbar title={cfg.label} search={search} onSearchChange={setSearch} onSearch={setTerm} tabs={tabs} tab={tab} onTab={(k) => { setTab(k); setTerm(""); setSearch(""); }}>
+    <Sc1StaffToolbar badges={badges} title={cfg.label} search={search} onSearchChange={setSearch} onSearch={setTerm} tabs={tabs} tab={tab} onTab={(k) => { setTab(k); setTerm(""); setSearch(""); }}>
       <button type="button" className="sc1-text-action sc1-factory-queue" onClick={() => onNavigate("/squad/production")}>{tab === "dispatch" ? "Open dispatch queue" : "Open inspection queue"}<Icon name="chevron-right" size={18} /></button>
     </Sc1StaffToolbar>
     <StaffList key={tab} roleCfg={cfg} term={term} onNavigate={onNavigate} empty={cfg.empty} scott />
@@ -80,7 +83,7 @@ export function DeliveryPage({ sdk, identity, environment, canWrite, onNavigate,
     {adding && <PersonForm {...{ sdk, identity, environment, canWrite }} allowedRoles={[cfg.role]} onClose={() => setAdding(false)} onSaved={() => setAdding(false)} />}
   </div>;
   return <div className="space-y-4">
-    <CountTabs tabs={tabs.map(({ key, label }) => ({ key, label }))} value={tab} onChange={(k) => { setTab(k); setTerm(""); }} />
+    <CountTabs counts={badges} tabs={tabs.map(({ key, label }) => ({ key, label }))} value={tab} onChange={(k) => { setTab(k); setTerm(""); }} />
     <SearchHeader title={cfg.label} placeholder={`Search ${cfg.label}`} onSearch={setTerm} />
     <div><Button variant="outline" size="sm" onClick={() => onNavigate("/squad/production")}>{tab === "dispatch" ? "Open dispatch queue" : "Open inspection queue"}</Button></div>
     <StaffList key={tab} roleCfg={cfg} term={term} onNavigate={onNavigate} empty={cfg.empty} />

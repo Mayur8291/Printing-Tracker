@@ -1,12 +1,14 @@
+import {useFilterCounts, choices} from '../../components/FilterCounts';
 import {useState} from 'react';
 import {Button} from '@/components/ui/button';
 import {useSquadQuery} from '../../data/hooks';
 import {SelectField} from '../orders/CommerceUI';
 
-export function CatalogueFilter({sdk,identity,environment,customerId,kind,value,onChange,label,custom=false,baseTypeId}){
+export function CatalogueFilter({countOption,sdk,identity,environment,customerId,kind,value,onChange,label,custom=false,baseTypeId}){
  const [stack,setStack]=useState([null]);
  const result=useSquadQuery(['catalogue-filter',environment,identity.id,customerId,kind,custom,baseTypeId,stack.at(-1)],({sdk}) => custom?sdk.catalogue(kind,baseTypeId?{base_type_id:baseTypeId}:{},{cursor:stack.at(-1),limit:50}):sdk.catalogueOptions(kind,customerId||null,{cursor:stack.at(-1),limit:50}));
- return <div className="min-w-44 space-y-2"><SelectField label={label} value={value||''} onChange={e=>onChange(e.target.value)}><option value="">All {label.toLowerCase()}</option>{value&&!result.data?.data?.some(r=>r.id===value)&&<option value={value}>Selected #{value}</option>}{result.data?.data?.map(r=><option key={r.id} value={r.id}>{r.name}</option>)}</SelectField>{result.error&&<p role="alert" className="text-xs text-destructive">{result.error.message}</p>}{(stack.length>1||result.data?.next_cursor)&&<div className="flex gap-2"><Button type="button" variant="ghost" size="sm" disabled={stack.length===1||result.isFetching} onClick={()=>setStack(stack.slice(0,-1))}>Previous choices</Button><Button type="button" variant="ghost" size="sm" disabled={!result.data?.next_cursor||result.isFetching} onClick={()=>setStack([...stack,result.data.next_cursor])}>More choices</Button></div>}</div>;
+ const badges=useFilterCounts(countOption?[...new Set(['',value||'',...(result.data?.data??[]).map(row=>row.id)])].map(id=>countOption(kind,id)):[]);
+ return <div className="min-w-44 space-y-2"><SelectField counts={badges} group="option" label={label} value={value||''} onChange={e=>onChange(e.target.value)}><option value="">All {label.toLowerCase()}</option>{value&&!result.data?.data?.some(r=>r.id===value)&&<option value={value}>Selected #{value}</option>}{result.data?.data?.map(r=><option key={r.id} value={r.id}>{r.name}</option>)}</SelectField>{result.error&&<p role="alert" className="text-xs text-destructive">{result.error.message}</p>}{(stack.length>1||result.data?.next_cursor)&&<div className="flex gap-2"><Button type="button" variant="ghost" size="sm" disabled={stack.length===1||result.isFetching} onClick={()=>setStack(stack.slice(0,-1))}>Previous choices</Button><Button type="button" variant="ghost" size="sm" disabled={!result.data?.next_cursor||result.isFetching} onClick={()=>setStack([...stack,result.data.next_cursor])}>More choices</Button></div>}</div>;
 }
 
 export function catalogueDestination(search){

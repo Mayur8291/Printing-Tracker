@@ -1,3 +1,4 @@
+import {CountBadge, useFilterCounts, choices} from '../../components/FilterCounts';
 import { orderLabel, resolveOrderFilter } from '../../orderNumber.js';
 import React, { lazy, Suspense, useState } from 'react';
 import { ArrowRight, FileDown, Package, Truck } from 'lucide-react';
@@ -10,6 +11,11 @@ const DealerDispatchPage = lazy(() => import('../production/ProductionPage'));
 export default function StockPage(props) {
   const role = roleOf(props.identity);
   const tab = String(props.path || '').includes('backorders') ? 'backorders' : String(props.path || '').includes('deliveries') ? 'deliveries' : 'balances';
+  const badges=useFilterCounts(role===10?[
+    {key:'balances',source:'dealer_stock',args:{}},
+    {key:'backorders',source:'orders',args:{received:true,filters:{state:'pending'}}},
+    {key:'deliveries',source:'deliveries_list',args:{}}
+  ]:[]);
   if (role !== 10) return <QueryState query={{
     error: new Error('Dealer inventory is available to dealer accounts.'),
     refresh: () => props.onNavigate('/squad')
@@ -22,7 +28,7 @@ export default function StockPage(props) {
       .replace(/^\/squad\/production\/deliveries(?=\/|$)/, '/squad/stock/deliveries'));
     return <Suspense fallback={<p role="status" className="text-sm text-muted-foreground">Loading dispatch…</p>}><DealerDispatchPage {...props} path={props.path.replace('/squad/stock/dispatch', '/squad/production/dispatch')} onNavigate={onNavigate} /></Suspense>;
   }
-  return <div className="space-y-5"><PageHeader title="Dealer inventory" description="Your stock, customer demand and delivery history." /><div className="flex flex-wrap gap-2" role="group" aria-label="Inventory views">{[['balances', 'Stock balances'], ['backorders', 'Backorders'], ['deliveries', 'Deliveries']].map(([key, label]) => <Button key={key} variant={key === tab ? 'default' : 'outline'} onClick={() => props.onNavigate(`/squad/stock/${key}`)}>{label}</Button>)}</div>{tab === 'balances' ? <Balances {...props} /> : tab === 'backorders' ? <Backorders {...props} /> : <Deliveries {...props} />}</div>;
+  return <div className="space-y-5"><PageHeader title="Dealer inventory" description="Your stock, customer demand and delivery history." /><div className="flex flex-wrap gap-2" role="group" aria-label="Inventory views">{[['balances', 'Stock balances'], ['backorders', 'Backorders'], ['deliveries', 'Deliveries']].map(([key, label]) => <Button key={key} variant={key === tab ? 'default' : 'outline'} onClick={() => props.onNavigate(`/squad/stock/${key}`)}>{label}<CountBadge value={badges[key]}/></Button>)}</div>{tab === 'balances' ? <Balances {...props} /> : tab === 'backorders' ? <Backorders {...props} /> : <Deliveries {...props} />}</div>;
 }
 function Balances({
   sdk,
@@ -32,13 +38,14 @@ function Balances({
 }) {
   const page = useCursor();
   const [kind, setKind] = useState('');
+  const totals=useFilterCounts(choices('kind',['','custom','rmp'],'dealer_stock',kind=>({filters:kind?{kind}:{}})));
   const query = useOperationQuery([environment, identity.id, 'stock', kind, page.cursor], ({sdk}) => sdk.dealerStock(kind ? {
     kind
   } : {}, {}, {
     cursor: page.cursor,
     limit: 25
   }));
-  return <Panel title="Available stock" description="Balances are calculated from received stock and recorded consumption." actions={<div className="flex gap-2"><Select aria-label="Product kind" value={kind} onChange={e => {
+  return <Panel title="Available stock" description="Balances are calculated from received stock and recorded consumption." actions={<div className="flex gap-2"><Select counts={totals} group="kind" aria-label="Product kind" value={kind} onChange={e => {
       setKind(e.target.value);
       page.reset();
     }}><option value="">All products</option><option value="custom">Custom</option><option value="rmp">Ready-made</option></Select><RefreshButton onClick={query.refresh} /></div>}><QueryState query={query} empty={!query.data?.data.length} />{query.data?.data.length > 0 && <DataTable rows={query.data.data} columns={[{

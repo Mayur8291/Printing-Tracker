@@ -1,3 +1,4 @@
+import {CountBadge} from '../FilterCounts';
 import { orderLabel } from '../../orderNumber.js';
 import { useEffect, useRef, useState } from "react";
 import { Plus, RefreshCw, Search } from "lucide-react";
@@ -13,13 +14,13 @@ export function OrderCounters({ stats, loading, criteria = false, onSelect, clas
   const tiles = visibleCounters(stats, { criteria });
   if (!tiles.length) return null;
   return <div className={cn("squad-counters", className)}>{tiles.map((t) => {
-    const body = <><p>{t.label}</p><strong>{t.value}</strong>{t.hint && <span>{t.hint}</span>}</>;
+    const body = <><p>{t.label}</p><strong>{onSelect&&t.drill&&/^\d+$/.test(String(t.value))?<CountBadge value={t.value}/>:t.value}</strong>{t.hint && <span>{t.hint}</span>}</>;
     return onSelect && t.drill ? <button type="button" key={t.key} className="squad-counter is-tappable" onClick={() => onSelect(t)}>{body}</button> : <div key={t.key} className="squad-counter">{body}</div>;
   })}</div>;
 }
 
 /** "Pending (3)" / "Completed (5)" tabs; swipe left/right switches (Flutter swipeable tabs). */
-export function CountTabs({ tabs, value, onChange, className }) {
+export function CountTabs({ counts, group="state", tabs, value, onChange, className }) {
   const start = useRef(null);
   const index = tabs.findIndex((t) => t.key === value);
   const swipe = (event) => {
@@ -31,7 +32,7 @@ export function CountTabs({ tabs, value, onChange, className }) {
     if (next) onChange(next.key);
   };
   return <div role="tablist" className={cn("squad-count-tabs", className)} onTouchStart={(e) => { start.current = { x: e.touches[0].clientX, y: e.touches[0].clientY }; }} onTouchEnd={swipe}>
-    {tabs.map((t) => <button type="button" role="tab" key={t.key} aria-selected={t.key === value} className={cn("squad-count-tab", t.key === value && "is-active")} onClick={() => onChange(t.key)}>{t.label}{t.count != null ? ` (${t.count})` : ""}</button>)}
+    {tabs.map((t) => <button type="button" role="tab" key={t.key} aria-selected={t.key === value} className={cn("squad-count-tab", t.key === value && "is-active")} onClick={() => onChange(t.key)}>{t.label}<CountBadge value={counts?counts[group+'.'+t.key]:t.count}/></button>)}
   </div>;
 }
 

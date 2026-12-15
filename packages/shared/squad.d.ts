@@ -439,6 +439,7 @@ export function createSquadClient(supabase: RpcTransport): Readonly<{
   mediaGrants(references:Array<Pick<MediaReference,'resource'|'record_id'|'field'|'pointer'|'variant'>>,options?:{download?:boolean}):Promise<{references:Array<Omit<MediaReference,'status'> & {status:MediaReference['status']|'unavailable'|'external_unavailable';url?:string;expires_in?:number;bytes?:string;content_type?:string;sha256?:string;version?:string;original_filename?:string|null}>;generation:string;as_of:string}>;
   saveProfile(fields: ProfileFields,command: Command): Promise<Me>;
   coordinatorCustomers(filters?:CoordinatorCustomerFilters,page?:PageRequest):Promise<Page<CoordinatorCustomer>>;
+  filterCounts(queries:readonly {key:string;source:string;args:object}[]):Promise<Record<string,string>>;
   people(filters?:PeopleFilters,page?:PageRequest):Promise<Page<Person>>;
   person(id: EntityId): Promise<PersonDetail>;
   savePerson(id:EntityId|null,role:Persona,fields:PersonFields,command:Command|CreateCommand):Promise<PersonSaved>;

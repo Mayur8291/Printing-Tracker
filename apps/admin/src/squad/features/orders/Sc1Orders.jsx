@@ -1,3 +1,4 @@
+import {countedOptions} from '../../components/FilterCounts';
 import { orderLabel } from '../../orderNumber.js';
 // Scott One presentation for order lists and detail. Data, filters and permissions stay with the callers.
 import { useEffect, useState } from "react";
@@ -66,10 +67,10 @@ export function Sc1OrderToolbar({ title, onSearch, onRefresh, refreshing, filter
   </Surface>;
 }
 
-export function Sc1TypeSort({ type, onType, sort, onSort }) {
+export function Sc1TypeSort({ badges,type, onType, sort, onSort }) {
   return <>
     <div className="sc1-filter-block"><p className="sc1-type-label">Order type</p>
-      <ChoiceGroup label="Order type" value={type} onChange={onType} options={[{ value: "", label: "All" }, ...Object.entries(ORDER_TYPES).map(([value, label]) => ({ value, label }))]} /></div>
+      <ChoiceGroup label="Order type" value={type} onChange={onType} options={countedOptions([{ value: "", label: "All" }, ...Object.entries(ORDER_TYPES).map(([value, label]) => ({ value, label }))],badges,'type')} /></div>
     <div className="sc1-filter-block"><p className="sc1-type-label">Sort by</p>
       <ChoiceGroup label="Sort orders" value={sort} onChange={onSort} options={[{ value: "id_desc", label: "Newest number" }, { value: "created_desc", label: "Recently placed" }, { value: "due_asc", label: "Due soonest" }]} /></div>
   </>;

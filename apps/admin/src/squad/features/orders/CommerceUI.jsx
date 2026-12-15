@@ -1,3 +1,4 @@
+import {CountSelect} from '../../components/FilterCounts';
 import React, {useRef, useState} from 'react';
 import {AlertCircle, ChevronLeft, ChevronRight, Loader2, PackageOpen, RefreshCw} from 'lucide-react';
 import {Button} from '@/components/ui/button';
@@ -9,7 +10,7 @@ import {PageHeader, Field as SharedField, StatusBadge, DataTable as SharedTable,
 
 export function PageTitle(props) {return <PageHeader {...props}/>;}
 export function Field({label, children, hint, ...props}) {return <SharedField label={label} hint={hint} required={props.required}>{children || <Input {...props}/>}</SharedField>;}
-export function SelectField({label, value, onChange, children, ...props}) {return <Field label={label}><select value={value} onChange={onChange} className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" {...props}>{children}</select></Field>;}
+export function SelectField({label, value, onChange, children, ...props}) {return <Field label={label}><CountSelect value={value} onChange={onChange} className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" {...props}>{children}</CountSelect></Field>;}
 export function Panel({title, description, actions, children, className=''}) {return <section className={`overflow-hidden rounded-xl border bg-card shadow-sm ${className}`}>{(title || actions) && <div className="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-4"><div><h2 className="font-semibold">{title}</h2>{description && <p className="mt-1 text-sm text-muted-foreground">{description}</p>}</div>{actions}</div>}{children}</section>;}
 export function QueryState({query, empty, children, title='Nothing here yet', description='Records will appear here when they are available.'}) {
   if(query.isLoading)return <ResourceState status="loading"/>;

@@ -1,3 +1,4 @@
+import {CountBadge, useFilterCounts, choices} from '../../components/FilterCounts';
 import { orderLabel, resolveOrderFilter } from '../../orderNumber.js';
 import FactoryScopePicker from './FactoryScopePicker';
 import React, { useState } from 'react';
@@ -65,6 +66,13 @@ function SalesReport({
     [draft, setDraft] = useState({}),
     [error, setError] = useState('');
   const page = useCursor();
+  const badges=useFilterCounts([
+    ...choices('kind',SALES_REPORTS.map(([id])=>id),'sales',id=>({kind:id,...period,filters:id===kind?filters:{}})),
+    ...(kind==='customer_directory'?choices('no_orders',[true,false],'sales',value=>({kind,...period,filters:{...filters,no_orders:value||undefined}})):[
+      ...choices('status',['','pending','overdue','failed','completed'],'sales',status=>({kind,...period,filters:{...filters,status:status||undefined}})),
+      ...choices('role',['',3,10],'sales',role=>({kind,...period,filters:{...filters,customer_role:role||undefined,customer_id:undefined}}))
+    ])
+  ]);
   const query = useOperationQuery([environment, identity.id, 'sales', kind, period, filters, page.cursor], ({sdk}) => sdk.salesReport(kind, period, filters, {
     cursor: page.cursor,
     limit: 25
@@ -162,7 +170,7 @@ function SalesReport({
     label: 'Growth',
     render: r => r.subtotal_growth_percent == null ? '—' : `${r.subtotal_growth_percent}%`
   }];
-  return <div className="space-y-5"><Panel title="Sales analysis" description="Totals reflect all matching records. Detailed item amounts remain line amounts; order totals are not repeated or added." actions={<RefreshButton onClick={query.refresh} />}><div className="space-y-4"><Field label="Report"><Select value={kind} onChange={e => {
+  return <div className="space-y-5"><Panel title="Sales analysis" description="Totals reflect all matching records. Detailed item amounts remain line amounts; order totals are not repeated or added." actions={<RefreshButton onClick={query.refresh} />}><div className="space-y-4"><Field label="Report"><Select counts={badges} group="kind" value={kind} onChange={e => {
             setKind(e.target.value);
             setDraft({});
             setFilters({});
@@ -180,10 +188,10 @@ function SalesReport({
           } catch (cause) {
             setError(cause.message);
           }
-        }} className="space-y-4"><div className="grid gap-4 sm:grid-cols-3">{!directory && <><Field label="Order status"><Select value={draft.status || ''} onChange={e => setDraft(v => ({
+        }} className="space-y-4"><div className="grid gap-4 sm:grid-cols-3">{!directory && <><Field label="Order status"><Select counts={badges} group="status" value={draft.status || ''} onChange={e => setDraft(v => ({
                   ...v,
                   status: e.target.value
-                }))}><option value="">All statuses</option>{['pending', 'overdue', 'failed', 'completed'].map(v => <option key={v} value={v}>{v}</option>)}</Select></Field><Field label="Customer type"><Select value={draft.customer_role || ''} onChange={e => setDraft(v => ({
+                }))}><option value="">All statuses</option>{['pending', 'overdue', 'failed', 'completed'].map(v => <option key={v} value={v}>{v}</option>)}</Select></Field><Field label="Customer type"><Select counts={badges} group="role" value={draft.customer_role || ''} onChange={e => setDraft(v => ({
                   ...v,
                   customer_role: e.target.value,
                   customer_id: ''
@@ -214,7 +222,7 @@ function SalesReport({
                 }))} /></>}</div></details>{directory && <label className="flex gap-2 text-sm"><input type="checkbox" checked={draft.no_orders === true} onChange={e => setDraft(v => ({
               ...v,
               no_orders: e.target.checked ? true : undefined
-            }))} />Customers with no orders</label>}<div className="flex gap-2"><Button type="submit" variant="outline">Apply filters</Button><Button type="button" variant="ghost" onClick={() => {
+            }))} />Customers with no orders<CountBadge value={badges['no_orders.true']}/></label>}<div className="flex gap-2"><Button type="submit" variant="outline">Apply filters</Button><Button type="button" variant="ghost" onClick={() => {
               setDraft({});
               setFilters({});
               page.reset();
