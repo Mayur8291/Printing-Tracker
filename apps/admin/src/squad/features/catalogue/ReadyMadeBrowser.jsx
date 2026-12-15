@@ -1,3 +1,4 @@
+import {CountBadge, useFilterCounts} from '../../components/FilterCounts';
 import {useEffect,useRef,useState} from 'react';
 import {parseBannerDestination} from '@canto/shared/squad';
 import {ArrowLeft, Shirt} from 'lucide-react';
@@ -45,7 +46,7 @@ function CampaignBanners({customer,environment,onOpen}) {
   </section>;
 }
 
-function ProductFeed({category,brand,categoryName,brandName,customer,term='',reel=false,role,environment,choices,selection,onToggle,onProduct,onGroup,onBrand,busy,selecting,positions,completeGroups,onCatalogue}) {
+function ProductFeed({totals,category,brand,categoryName,brandName,customer,term='',reel=false,role,environment,choices,selection,onToggle,onProduct,onGroup,onBrand,busy,selecting,positions,completeGroups,onCatalogue}) {
   const section=useRef(null),strip=useRef(null),[visible,setVisible]=useState(!reel);
   useEffect(()=>{
     if(!reel)return;
@@ -69,7 +70,7 @@ function ProductFeed({category,brand,categoryName,brandName,customer,term='',ree
   return <section className={reel?'rm-collection':'rm-collection-results'} ref={section} aria-label={brandName||'Product results'}>
     {reel&&<header className="rm-collection-header">
       <input type="checkbox" aria-label={`Select all products in ${brandName}`} checked={allSelected} ref={el=>{if(el)el.indeterminate=count>0&&!allSelected;}} disabled={busy} onChange={()=>onGroup(brand,true,brandName)}/>
-      <h3>{brandName}</h3>{onCatalogue&&<Button size="sm" variant="ghost" aria-label={'Create catalogue for '+brandName} onClick={()=>onCatalogue({category_id:category,brand_id:brand})}>Catalogue</Button>}<Button size="sm" variant="ghost" onClick={()=>onBrand(brand)}>View all</Button>
+      <h3>{brandName}<CountBadge value={totals?.['brand.'+brand]}/></h3>{onCatalogue&&<Button size="sm" variant="ghost" aria-label={'Create catalogue for '+brandName} onClick={()=>onCatalogue({category_id:category,brand_id:brand})}>Catalogue</Button>}<Button size="sm" variant="ghost" onClick={()=>onBrand(brand)}>View all</Button>
     </header>}
     {visible&&<>{feed.isLoading&&<p role="status">Loading products…</p>}
       {!feed.isLoading&&!rows.length&&!feed.error&&<p>No products found.</p>}
@@ -165,12 +166,16 @@ export default function ReadyMadeBrowser({category,brand,customer,term,environme
     if(!row.categoryId||!row.brandId){setMatch({row,intent});return;}
     (intent==='toggle'?onToggle:onProduct)(row);
   }
-  const props={category,categoryName,brandName,environment,role,customer,choices,selection:selected,onToggle:row=>act(row,'toggle'),onProduct:row=>act(row,'open'),onGroup:selectGroup,onBrand,busy,selecting:selectMode||choices.length>0,positions,completeGroups,onCatalogue};
+  const totals=useFilterCounts([
+    ...cats.rows.map(row=>({key:'cat.'+row.id,source:'rmp_search',args:{customer_id:customer||null,filters:{category_id:row.id}}})),
+    ...(!term&&category&&!brand?brands.rows.map(row=>({key:'brand.'+row.id,source:'rmp_search',args:{customer_id:customer||null,filters:{category_id:category,brand_id:row.id}}})):[])
+  ]);
+  const props={totals,category,categoryName,brandName,environment,role,customer,choices,selection:selected,onToggle:row=>act(row,'toggle'),onProduct:row=>act(row,'open'),onGroup:selectGroup,onBrand,busy,selecting:selectMode||choices.length>0,positions,completeGroups,onCatalogue};
   const tiles=<>{cats.isLoading&&<p role="status">Loading categories…</p>}
     {!cats.isLoading&&!cats.error&&!cats.rows.length&&<p>No categories available.</p>}
     <div className={category?'rm-rail-items':'rm-grid'}>{cats.rows.map(row=><button type="button" key={row.id} className="rm-card" aria-pressed={row.id===category} onClick={()=>onCategory(row.id)}>
       <span className="rm-thumb">{thumbnails(row)?<img src={thumbnails(row)} alt="" loading="lazy"/>:<Shirt/>}</span>
-      <span>{row.name}{counts.get(row.id)>0&&<small>{counts.get(row.id)} selected</small>}</span>
+      <span>{row.name}<CountBadge value={totals['cat.'+row.id]}/>{counts.get(row.id)>0&&<small>{counts.get(row.id)} selected</small>}</span>
     </button>)}</div><FeedEnd feed={cats} root={category?rail:undefined}/></>;
   const results=brand||term;
   return <div className="rm-browser">

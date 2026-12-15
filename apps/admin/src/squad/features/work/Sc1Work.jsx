@@ -1,3 +1,4 @@
+import {countedOptions} from '../../components/FilterCounts';
 import { orderLabel } from '../../orderNumber.js';
 // Scott One presentation for To Do's, responsibilities and sales targets. Data, commands and permissions stay with the pages.
 import { useEffect, useState } from "react";
@@ -5,7 +6,7 @@ import { Archive, Check, Pencil } from "lucide-react";
 import { Surface, SearchField, Sheet, Button, ChoiceGroup, Card, Badge, Icon } from "../../../scott-one-ui";
 import { date, money, number } from "../../data/format";
 
-export function Sc1WorkToolbar({ title, search, onSearchChange, onSearch, filterCount = 0, filters, chips, chip, onChip, chipLabel }) {
+export function Sc1WorkToolbar({ badges,title, search, onSearchChange, onSearch, filterCount = 0, filters, chips, chip, onChip, chipLabel }) {
   const [open, setOpen] = useState(false);
   return <Surface skin="core" className="sc1-order-toolbar sc1-work-toolbar">
     <h1 className="sc1-type-page">{title}</h1>
@@ -15,7 +16,7 @@ export function Sc1WorkToolbar({ title, search, onSearchChange, onSearch, filter
         <Icon name="filter" size={22} />{filterCount > 0 && onSearch && <span aria-hidden="true">{filterCount}</span>}
       </button>}
     </div>}
-    <div className="sc1-chip-rail"><ChoiceGroup label={chipLabel} value={chip} onChange={onChip} options={chips} /></div>
+    <div className="sc1-chip-rail"><ChoiceGroup label={chipLabel} value={chip} onChange={onChip} options={countedOptions(chips,badges,'state')} /></div>
     {filters && <Sheet open={open} onOpenChange={setOpen} title="Filters" footer={<Button onClick={() => setOpen(false)}>Done</Button>}>{filters}</Sheet>}
   </Surface>;
 }

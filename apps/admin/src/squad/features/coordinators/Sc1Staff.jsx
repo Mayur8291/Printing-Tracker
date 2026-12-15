@@ -1,3 +1,4 @@
+import {CountBadge} from '../../components/FilterCounts';
 // Scott One head shared by admin and coordinator screens. Data and permissions stay with the callers.
 import { useEffect, useState } from "react";
 import { RefreshCw } from "lucide-react";
@@ -5,7 +6,7 @@ import { Surface, SearchField, Sheet, Button, Icon } from "../../../scott-one-ui
 import "./sc1-staff.css";
 
 /** Title, optional search, filter sheet and chip rail. With `live`, search applies while typing; otherwise on submit. */
-export function Sc1StaffHead({ as: Heading = "h1", title, caption, onRefresh, refreshing, onSearch, live = false, searchLabel, placeholder, filters, filterTitle = "Filters", filterCount = 0, chips, chip, onChip, chipLabel }) {
+export function Sc1StaffHead({ counts, group="state", as: Heading = "h1", title, caption, onRefresh, refreshing, onSearch, live = false, searchLabel, placeholder, filters, filterTitle = "Filters", filterCount = 0, chips, chip, onChip, chipLabel }) {
   const [text, setText] = useState(""), [open, setOpen] = useState(false);
   useEffect(() => {
     if (!live || !onSearch) return;
@@ -24,7 +25,7 @@ export function Sc1StaffHead({ as: Heading = "h1", title, caption, onRefresh, re
         <Icon name="filter" size={22} />{filterCount > 0 && <span aria-hidden="true">{filterCount}</span>}
       </button>}
     </div>}
-    {chips && <div className="sc1-chip-rail" role="group" aria-label={chipLabel}>{chips.map(([value, label]) => <button type="button" key={value} className="sc1-rail-chip" aria-pressed={chip === value} onClick={() => onChip(value)}>{label}</button>)}</div>}
+    {chips && <div className="sc1-chip-rail" role="group" aria-label={chipLabel}>{chips.map(([value, label]) => <button type="button" key={value} className="sc1-rail-chip" aria-pressed={chip === value} onClick={() => onChip(value)}>{label}<CountBadge value={counts?.[group+'.'+value]}/></button>)}</div>}
     {filters && <Sheet open={open} onOpenChange={setOpen} title={filterTitle} footer={<Button onClick={() => setOpen(false)}>Done</Button>}>{filters}</Sheet>}
   </Surface>;
 }

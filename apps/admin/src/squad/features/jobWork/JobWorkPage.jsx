@@ -1,3 +1,4 @@
+import {CountBadge, useFilterCounts, choices} from '../../components/FilterCounts';
 import { orderLabel } from '../../orderNumber.js';
 import React, { useState } from 'react';
 import { ArrowLeft, ArrowUpRight, Check, ArrowRight, RefreshCw } from 'lucide-react';
@@ -34,6 +35,10 @@ function JobQueue({
     [term, setTerm] = useState(''),
     [priority,setPriority] = useState(false),[sort,setSort] = useState('id_desc');
   const page = useCursor();
+  const badges=useFilterCounts([
+    ...choices('state',['pending','completed'],'orders',state=>({filters:jobWorkFilters({state,search:term,priority,sort})})),
+    ...choices('priority',[true,false],'orders',priority=>({filters:jobWorkFilters({state,search:term,priority,sort})}))
+  ]);
   const query = useOperationQuery([environment, identity.id, 'job-orders', state, term, priority, sort, page.cursor], ({sdk}) => sdk.orders(jobWorkFilters({state,search:term,priority,sort}), {
     cursor: page.cursor,
     limit: 25
@@ -62,10 +67,10 @@ function JobQueue({
           if (state === value) return;
           setState(value);
           page.reset();
-        }}>{label}</button>)}</div>
+        }}>{label}<CountBadge value={badges['state.'+value]}/></button>)}</div>
         <p className="sc1-caption">{roleOf(identity) === 11 ? 'My orders' : 'Order assignments'}{roleOf(identity) === 2 ? ' · Factory assignments remain in Production.' : ''}</p>
         <Sheet open={filtersOpen} onOpenChange={setFiltersOpen} title="Filters" footer={<KitButton onClick={() => setFiltersOpen(false)}>Done</KitButton>}>
-          <Checkbox label="Priority only" checked={priority} onChange={e => {
+          <Checkbox label={<>Priority only<CountBadge value={badges['priority.true']}/></>} checked={priority} onChange={e => {
             setPriority(e.target.checked);
             page.reset();
           }} />
@@ -89,14 +94,14 @@ function JobQueue({
       <div className="sc1-job-pager"><Pagination cursor={query.data?.next_cursor} hasPrevious={page.hasPrevious} onPrevious={page.previous} onNext={() => page.next(query.data?.next_cursor)} loading={query.loading} /></div>
     </div>;
   }
-  return <div className="space-y-5"><PageHeader title="Job work" description="Follow assigned production through its six stages."><RefreshButton onClick={query.refresh} /></PageHeader><Panel title={roleOf(identity) === 11 ? 'My orders' : 'Order assignments'} description={roleOf(identity) === 2 ? 'Open an assigned job-work order to manage its progress. Factory assignments remain in Production.' : null} actions={<Select aria-label="Order status" value={state} onChange={e => {
+  return <div className="space-y-5"><PageHeader title="Job work" description="Follow assigned production through its six stages."><RefreshButton onClick={query.refresh} /></PageHeader><Panel title={roleOf(identity) === 11 ? 'My orders' : 'Order assignments'} description={roleOf(identity) === 2 ? 'Open an assigned job-work order to manage its progress. Factory assignments remain in Production.' : null} actions={<Select counts={badges} group="state" aria-label="Order status" value={state} onChange={e => {
       setState(e.target.value);
       page.reset();
     }}><option value="pending">Pending</option><option value="completed">Completed</option></Select>}><form className="mb-4 flex flex-wrap items-center gap-2 p-5" onSubmit={e => {
         e.preventDefault();
         setTerm(search.trim());
         page.reset();
-      }}><Input aria-label="Search orders" placeholder="Search orders…" value={search} onChange={e => setSearch(e.target.value)} /><Button variant="outline">Search</Button><label className="flex items-center gap-2 text-sm"><Input type="checkbox" className="size-4" checked={priority} onChange={e=>{setPriority(e.target.checked);page.reset();}}/>Priority only</label><div className="min-w-44"><Select aria-label="Sort job orders" value={sort} onChange={e=>{setSort(e.target.value);page.reset();}}><option value="id_desc">Newest orders</option><option value="due_asc">Due soonest</option><option value="created_desc">Recently created</option></Select></div></form><QueryState query={query} empty={!query.data?.data.length} />{query.data?.data.length > 0 && <DataTable rows={query.data.data} columns={[{
+      }}><Input aria-label="Search orders" placeholder="Search orders…" value={search} onChange={e => setSearch(e.target.value)} /><Button variant="outline">Search</Button><label className="flex items-center gap-2 text-sm"><Input type="checkbox" className="size-4" checked={priority} onChange={e=>{setPriority(e.target.checked);page.reset();}}/>Priority only<CountBadge value={badges['priority.true']}/></label><div className="min-w-44"><Select aria-label="Sort job orders" value={sort} onChange={e=>{setSort(e.target.value);page.reset();}}><option value="id_desc">Newest orders</option><option value="due_asc">Due soonest</option><option value="created_desc">Recently created</option></Select></div></form><QueryState query={query} empty={!query.data?.data.length} />{query.data?.data.length > 0 && <DataTable rows={query.data.data} columns={[{
         key: 'id',
         label: 'Order',
         render: r => <Button variant="link" className="h-auto p-0" onClick={() => onNavigate(`/squad/job-work/${r.id}`)}>{orderLabel(r)}<ArrowUpRight /></Button>

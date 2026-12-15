@@ -1,3 +1,4 @@
+import {CountBadge, useFilterCounts, orderChoices} from '../../components/FilterCounts';
 import { ORDER_SEARCH_PLACEHOLDER } from "../orders/orderParties";
 import { useState } from "react";
 import { Sc1OrderList, Sc1OrderToolbar, Sc1TypeSort } from "../orders/Sc1Orders";
@@ -27,6 +28,7 @@ function FilteredOrders({ ctx, scope, onNavigate, scott }) {
   const { state: _state, ...fixed } = ctx.filters;
   const extra = { ...(type !== "" ? { type: Number(type) } : {}), ...(sort !== "id_desc" ? { sort } : {}) };
   const filters = { ...extra, ...fixed, ...(state ? { state } : {}), ...(term ? { search: term } : {}), ...period, ...scope };
+  const badges=useFilterCounts(orderChoices(filters));
   const list = useInfiniteSquadList(["filtered-orders", filters], (sdk, cursor) => sdk.orders(filters, { cursor, limit: 30 }));
   const stats = useOrderStats({ ...fixed, ...period, ...scope }, null);
   const applyPeriod = (event) => { event.preventDefault(); try { setPeriod(dashboardPeriod(from, through)); setPeriodError(""); } catch (error) { setPeriodError(error.message); } };
@@ -43,10 +45,10 @@ function FilteredOrders({ ctx, scope, onNavigate, scott }) {
     <OrderCounters stats={stats.data} loading={stats.isLoading} onSelect={(tile) => onNavigate(filteredOrdersHref({ ...tile.drill, ...fixed }, { subject: ctx.subject, title: ctx.title }), { replace: true })} />
     {scott && <Sc1OrderToolbar title={`${ctx.title}${(state ? stats.data?.[state] : stats.data?.total_orders) != null ? ` (${state ? stats.data[state] : stats.data.total_orders})` : ""}`} onSearch={setTerm} onRefresh={() => { list.refetch(); stats.refetch(); }} refreshing={list.isFetching}
       filterCount={Object.keys(extra).length + (Object.keys(period).length ? 1 : 0)} onReset={() => { setType(""); setSort("id_desc"); setFrom(""); setThrough(""); setPeriod({}); setPeriodError(""); }}>
-      <Sc1TypeSort type={type} onType={setType} sort={sort} onSort={setSort} />
+      <Sc1TypeSort badges={badges} type={type} onType={setType} sort={sort} onSort={setSort} />
       {periodForm}
     </Sc1OrderToolbar>}
-    <div className={scott ? "sc1-count-chips" : "squad-chip-row"} role="group" aria-label="Order status">{[["", "All"], ...STATE_CHIPS].map(([key, label]) => <button type="button" key={key || "all"} className={`squad-count-tab ${state === key ? "is-active" : ""}`} aria-pressed={state === key} onClick={() => setState(key)}>{label}</button>)}</div>
+    <div className={scott ? "sc1-count-chips" : "squad-chip-row"} role="group" aria-label="Order status">{[["", "All"], ...STATE_CHIPS].map(([key, label]) => <button type="button" key={key || "all"} className={`squad-count-tab ${state === key ? "is-active" : ""}`} aria-pressed={state === key} onClick={() => setState(key)}>{label}<CountBadge value={badges['state.'+key]}/></button>)}</div>
     {!scott && <>
   <SearchHeader title="Orders" count={state ? stats.data?.[state] : stats.data?.total_orders} placeholder={ORDER_SEARCH_PLACEHOLDER} liveSearch onSearch={setTerm} onRefresh={() => { list.refetch(); stats.refetch(); }} refreshing={list.isFetching} />
       {periodForm}

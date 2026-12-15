@@ -1,3 +1,4 @@
+import {useFilterCounts, choices} from '../../components/FilterCounts';
 import { orderLabel } from '../../orderNumber.js';
 import PdfShareDialog from './PdfShareDialog';
 import {documentCardDetails} from './document-presentation';
@@ -40,6 +41,11 @@ function DocumentHistory({
     [state, setState] = useState(''),
     [legacy, setLegacy] = useState(false);
   const kinds = documentKinds(identity);
+  const badges=useFilterCounts([
+    ...choices('kind',['',...kinds.map(([v])=>v).filter(v=>!legacy||v==='catalogue')],'documents_list',v=>({kind:v||null,state:state||null,legacy})),
+    ...choices('state',['','queued','rendering','ready','failed','expired','legacy_pending'],'documents_list',v=>({kind:kind||null,state:v||null,legacy})),
+    ...choices('legacy',kinds.some(([v])=>v==='catalogue')?[false,true]:[false],'documents_list',legacy=>({state:state||null,legacy}))
+  ]);
   const query = useOperationQuery([environment, identity.id, 'documents', kind, state, legacy, page.cursor], ({sdk}) => sdk.documents({
     kind: kind || undefined,
     state: state || undefined,
@@ -54,13 +60,13 @@ function DocumentHistory({
       <FileText/><span><strong>{details.title}</strong><small>{[details.created,...details.metrics].join(' · ')}</small>
       {details.note&&<small>{details.note}</small>}{details.email&&<small>{details.email}</small>}</span><b>{details.status}</b></button>;
   });
-  return <div className="space-y-5"><PageHeader title={scott ? "Catalogues" : "Documents"} description="Generate, track and download documents created for your work.">{kinds.length > 0 && <Button onClick={() => onNavigate('/squad/documents/new')}><Plus />{kinds.length===1&&kinds[0][0]==='catalogue'?'Create catalogue':'Create document'}</Button>}</PageHeader><Panel title="Document history" actions={<RefreshButton onClick={query.refresh} />}><div className="mb-5 grid gap-3 sm:grid-cols-3"><Field label="Document type"><Select value={kind} disabled={legacy} onChange={e => {
+  return <div className="space-y-5"><PageHeader title={scott ? "Catalogues" : "Documents"} description="Generate, track and download documents created for your work.">{kinds.length > 0 && <Button onClick={() => onNavigate('/squad/documents/new')}><Plus />{kinds.length===1&&kinds[0][0]==='catalogue'?'Create catalogue':'Create document'}</Button>}</PageHeader><Panel title="Document history" actions={<RefreshButton onClick={query.refresh} />}><div className="mb-5 grid gap-3 sm:grid-cols-3"><Field label="Document type"><Select counts={badges} group="kind" value={kind} disabled={legacy} onChange={e => {
             setKind(e.target.value);
             page.reset();
-          }}><option value="">All types</option>{kinds.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</Select></Field><Field label="Status"><Select value={state} onChange={e => {
+          }}><option value="">All types</option>{kinds.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</Select></Field><Field label="Status"><Select counts={badges} group="state" value={state} onChange={e => {
             setState(e.target.value);
             page.reset();
-          }}><option value="">All statuses</option>{['queued', 'rendering', 'ready', 'failed', 'expired', 'legacy_pending'].map(value => <option key={value} value={value}>{value.replaceAll('_', ' ')}</option>)}</Select></Field>{identity.capabilities?.documents && <Field label="History"><Select value={String(legacy)} onChange={e => {
+          }}><option value="">All statuses</option>{['queued', 'rendering', 'ready', 'failed', 'expired', 'legacy_pending'].map(value => <option key={value} value={value}>{value.replaceAll('_', ' ')}</option>)}</Select></Field>{identity.capabilities?.documents && <Field label="History"><Select counts={badges} group="legacy" value={String(legacy)} onChange={e => {
             setLegacy(e.target.value === 'true');
             setKind('');
             page.reset();
