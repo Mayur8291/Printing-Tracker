@@ -30,7 +30,7 @@ export default function OrderBoard({ identity, search, onNavigate, scott }) {
     <CountTabs counts={badges} tabs={tabs} value={tab} onChange={setTab} className={scott ? "sc1-count-chips" : undefined} />
     <PullToRefresh onRefresh={() => list.refetch()}>
       {list.isLoading ? <ResourceState status="loading" /> : list.error ? <ResourceState status="error" error={list.error} onRetry={list.refetch} /> : list.rows.length === 0 ? <ResourceState title="No Order Found." /> :
-        scott ? <Sc1OrderList rows={list.rows} onOpen={(o) => onNavigate(boardOpenPath(identity.role, o.id))} /> : <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{list.rows.map((o) => <OrderCard key={o.id} order={o} money={money} date={date} status={orderState(o)} onOpen={() => onNavigate(boardOpenPath(identity.role, o.id))} />)}</div>}
+        scott ? <Sc1OrderList query={term} rows={list.rows} onOpen={(o) => onNavigate(boardOpenPath(identity.role, o.id))} /> : <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{list.rows.map((o) => <OrderCard query={term} key={o.id} order={o} money={money} date={date} status={orderState(o)} onOpen={() => onNavigate(boardOpenPath(identity.role, o.id))} />)}</div>}
       <LoadMore hasMore={list.hasNextPage} loading={list.isFetchingNextPage} onMore={() => list.fetchNextPage()} />
     </PullToRefresh>
     {scope === "own" && <Fab label="Bulk Order" onClick={() => onNavigate("/squad/catalogue")} />}

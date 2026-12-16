@@ -1,0 +1,550 @@
+diff --git a/apps/mobile/src/features/orders/order-number.ts b/apps/mobile/src/features/orders/order-number.ts
+--- a/apps/mobile/src/features/orders/order-number.ts
++++ b/apps/mobile/src/features/orders/order-number.ts
+@@ -4,3 +4,3 @@
+   const code = value.trim().toUpperCase();
+-  return /^SO-\d{4,8}$/.test(code) ? code : undefined;
++  return /^(?:SO-\d{4,8}|S-[1-9]\d{0,7})$/.test(code) ? code : undefined;
+ }
+@@ -15,3 +15,3 @@
+ export function orderCode(order: Reference): string | undefined {
+-  const direct = salesCode(order.order_number) ?? salesCode(order.integration?.external_code);
++  const direct = salesCode(order.order_number);
+   if (direct) return direct;
+@@ -23,3 +23,6 @@
+   }
+-  return codes.size === 1 ? [...codes][0] : undefined;
++  if(codes.size)return codes.size === 1 ? [...codes][0] : undefined;
++  // Staging warehouse IDs also start with S-. Only a public projection can supply those.
++  const legacy=salesCode(order.integration?.external_code);
++  return legacy?.startsWith('SO-') ? legacy : undefined;
+ }
+diff --git a/apps/mobile/src/features/orders/OrdersScreen.tsx b/apps/mobile/src/features/orders/OrdersScreen.tsx
+--- a/apps/mobile/src/features/orders/OrdersScreen.tsx
++++ b/apps/mobile/src/features/orders/OrdersScreen.tsx
+@@ -1 +1,3 @@
++import {extraMatches} from './order-search';
++import {highlighted,OrderMatches} from '../orders/OrderMatch';
+ import {CountBadge, useFilterCounts, orderChoices, type CountClient, type Totals} from '../../ui/FilterCounts';
+@@ -169,3 +171,3 @@
+     <View style={styles.searchRow}>
+-      <View style={styles.searchField}><TextInput accessibilityLabel="Search orders" placeholder={coordinator?"Order or company":"Order number"} placeholderTextColor={color.muted}
++      <View style={styles.searchField}><TextInput accessibilityLabel="Search orders" placeholder="Order, customer or phone" maxLength={100} autoCorrect={false} placeholderTextColor={color.muted}
+         value={search} onChangeText={value=>{setSearch(value);if(alive.current&&bookmark&&bookmarkCurrent?.())bookmark.search=value}} onSubmitEditing={applySearch} returnKeyType="search"
+@@ -210,3 +212,3 @@
+       refreshing={refreshing} onRefresh={onRefresh}
+-      renderItem={({ item }) => <OrderCard customerPhoto={customerPhotos?.get(item.customer_id)} coordinator={coordinator} delayed={receivedOrders&&orderStateLabel(item)==='Pending'&&pastDue(item.due_on)} score={ratingScores?.[item.id]??item.rating_score??undefined} order={item} onPress={() => {
++      renderItem={({ item }) => <OrderCard query={filters.search} customerPhoto={customerPhotos?.get(item.customer_id)} coordinator={coordinator} delayed={receivedOrders&&orderStateLabel(item)==='Pending'&&pastDue(item.due_on)} score={ratingScores?.[item.id]??item.rating_score??undefined} order={item} onPress={() => {
+         if(onRateOrder&&item.rating_score===null&&!ratingScores?.[item.id])onRateOrder(item.id,0);
+@@ -234,3 +236,3 @@
+ 
+-export function OrderCard({customerPhoto,coordinator=false, order, onPress, onRate, score, delayed }: { customerPhoto?:MediaReference; coordinator?:boolean; delayed:boolean; order: OrderSummary; onPress: () => void;onRate?:(score:number)=>void;score?:number }) {
++export function OrderCard({query,customerPhoto,coordinator=false, order, onPress, onRate, score, delayed }: { query?:string; customerPhoto?:MediaReference; coordinator?:boolean; delayed:boolean; order: OrderSummary; onPress: () => void;onRate?:(score:number)=>void;score?:number }) {
+   const status=orderStateLabel(order),completed=status==='Completed',placed=orderPlacedAt(order);
+@@ -244,11 +246,15 @@
+     c.can_process?'Handling for '+c.credited_name:'Handled by '+c.handler_name):null;
++  const customer=order.customer_company_name||order.customer_name||'Customer #'+order.customer_id;
++  const dealer=order.dealer_company_name||order.dealer_name;
++  const visible=coordinator?[customer,dealer,orderNumber(order)]:[orderNumber(order)];
+   const details=orderCardAccessibilityLabel({id:orderNumber(order),status,type:typeNames[order.type]??'Order',quantity:order.total_quantity,placed:dateTimeLabel(placed),due:windowText?pickupLabel(order.due_on):dateTimeLabel(order.due_on),amount:order.total_amount===undefined?null:amountLabel(order.total_amount)});
+-  return <View style={[styles.card,delayed&&delayedCardStyle]}>{delayed?<Text style={{color:"#A31828",fontWeight:"700"}}>Delayed</Text>:null}<Pressable accessibilityRole="button" accessibilityLabel={[details,coordinator&&(order.customer_name||order.customer_company_name),coverageLabel,payment&&'Payment '+payment].filter(Boolean).join(', ')} onPress={onPress} style={({pressed})=>[{gap:16},pressed&&{opacity:0.78}]}>
++  return <View style={[styles.card,delayed&&delayedCardStyle]}>{delayed?<Text style={{color:"#A31828",fontWeight:"700"}}>Delayed</Text>:null}<Pressable accessibilityRole="button" accessibilityLabel={[details,...extraMatches(order,query,visible).map(m=>m.label+' '+m.value),coordinator&&(order.customer_name||order.customer_company_name),coverageLabel,payment&&'Payment '+payment].filter(Boolean).join(', ')} onPress={onPress} style={({pressed})=>[{gap:16},pressed&&{opacity:0.78}]}>
+     <View style={styles.cardTop}>
+-      <View style={styles.orderIdentity}>{coordinator?<AccountAvatar showInitialsWhileLoading size={46} name={order.customer_name||order.customer_company_name||'Customer'} reference={customerPhoto}/>:<View style={[styles.typeTile,completed&&styles.typeTileComplete]}><Icon name={completed?'check':order.type===1?'edit':'bag'} size={22} tint={completed?'#37684A':purchase.ink}/></View>}<View style={styles.identityText}><Text style={styles.cardType}>{typeNames[order.type]??'Order'} · {order.total_quantity} {order.total_quantity===1?'piece':'pieces'}</Text><Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={styles.cardTitle}>{orderNumber(order)}</Text></View></View>
++      <View style={styles.orderIdentity}>{coordinator?<AccountAvatar showInitialsWhileLoading size={46} name={order.customer_name||order.customer_company_name||'Customer'} reference={customerPhoto}/>:<View style={[styles.typeTile,completed&&styles.typeTileComplete]}><Icon name={completed?'check':order.type===1?'edit':'bag'} size={22} tint={completed?'#37684A':purchase.ink}/></View>}<View style={styles.identityText}><Text style={styles.cardType}>{typeNames[order.type]??'Order'} · {order.total_quantity} {order.total_quantity===1?'piece':'pieces'}</Text><Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={styles.cardTitle}>{highlighted(orderNumber(order),query)}</Text></View></View>
+       <OrderStatusBadge status={status}/>
+     </View>
+-    {coordinator?<View style={{gap:4}}><Text style={styles.dateValue}>{order.customer_company_name||order.customer_name||'Customer #'+order.customer_id}</Text>
++    <OrderMatches row={order} query={query} visible={visible}/>
++    {coordinator?<View style={{gap:4}}><Text style={styles.dateValue}>{highlighted(customer,query)}</Text>
+       {coverageLabel?<Text style={styles.coverage}>{coverageLabel}</Text>:null}
+-      {order.dealer_company_name||order.dealer_name?<Text style={styles.dateTime}>{order.dealer_company_name||order.dealer_name}</Text>:null}
++      {dealer?<Text style={styles.dateTime}>{highlighted(dealer,query)}</Text>:null}
+       {order.is_prime||order.type!==0?<Text style={styles.dateTime}>{[order.is_prime?'Prime':null,order.type!==0?(order.factory_manager_id?'Factory assigned':'Factory unassigned'):null].filter(Boolean).join(' · ')}</Text>:null}
+diff --git a/apps/mobile/src/features/orders/OrdersScreen.presentation.opt-in.mjs b/apps/mobile/src/features/orders/OrdersScreen.presentation.opt-in.mjs
+--- a/apps/mobile/src/features/orders/OrdersScreen.presentation.opt-in.mjs
++++ b/apps/mobile/src/features/orders/OrdersScreen.presentation.opt-in.mjs
+@@ -73 +73,13 @@
+ });
++
++test('order cards show all matching fragments for the applied query, then remove them on clear',async()=>{
++ const row={id:'100000011',order_number:'S-14242',customer_id:'4',status:0,provider_status:'CREATED',type:0,total_quantity:3,created_on:'2026-11-27',created_at:'2026-11-27T11:30:00Z',due_on:'2026-12-02',customer_company_name:'Shop 42',search_matches:[{kind:'customer_company',value:'Shop 42'},{kind:'customer_phone',value:'42'}]};
++ const props={coordinator:true,orders:[row],filters:{search:'42'},loading:false,hasMore:false,onFiltersChange(){},onRefresh(){},onLoadMore(){},onOpen(){}};
++ let root;
++ await act(async()=>{root=renderer.create(React.createElement(OrdersScreen,props))});
++ const highlights=()=>root.root.findAllByType('text').filter(n=>n.props.style?.backgroundColor==='#FFE09B').map(n=>n.children.join(''));
++ assert.deepEqual(highlights(),['42','42','42','42']);
++ await act(async()=>root.update(React.createElement(OrdersScreen,{...props,filters:{}})));
++ assert.deepEqual(highlights(),[]);
++ await act(async()=>root.unmount());
++});
+diff --git a/apps/mobile/src/features/orders/order-number.test.mjs b/apps/mobile/src/features/orders/order-number.test.mjs
+--- a/apps/mobile/src/features/orders/order-number.test.mjs
++++ b/apps/mobile/src/features/orders/order-number.test.mjs
+@@ -45 +45,10 @@
+ });
++
++test('the new series is displayed only from Scott order data, not a staging warehouse key',()=>{
++ for(const n of ['1','2','42','14287','99999999']){
++  assert.equal(orderNumber({id:'100000441',order_number:'s-'+n,integration:{external_code:'SO-00000149'}}),'S-'+n);
++  assert.equal(salesLabel('S-'+n,'100000441'),'S-'+n);
++ }
++ for(const v of ['S-0','S-01','S--1','S-','S-123456789','S-1a'])assert.equal(orderCode({id:'100000441',order_number:v}),undefined);
++ assert.equal(orderCode({id:'100000441',integration:{external_code:'S-1'}}),undefined);
++});
+diff --git a/apps/mobile/src/features/orders/OrderMatch.tsx b/apps/mobile/src/features/orders/OrderMatch.tsx
+new file mode 100644
+--- /dev/null
++++ b/apps/mobile/src/features/orders/OrderMatch.tsx
+@@ -0,0 +1,23 @@
++import React from 'react';
++import {Text} from 'react-native';
++import {extraMatches,matchRanges} from './order-search';
++
++const mark={backgroundColor:'#FFE09B',color:'#3E2B06',fontWeight:'700' as const};
++export function highlighted(value:string,query?:string){
++  const ranges=matchRanges(value,query);
++  if(!ranges.length)return value;
++  let from=0;
++  const pieces:React.ReactNode[]=[];
++  for(const [start,end] of ranges){
++    if(start>from)pieces.push(value.slice(from,start));
++    pieces.push(<Text key={start} style={mark}>{value.slice(start,end)}</Text>);
++    from=end;
++  }
++  if(from<value.length)pieces.push(value.slice(from));
++  return pieces;
++}
++export function OrderMatches({row,query,visible}:{row:Parameters<typeof extraMatches>[0];query?:string;visible?:readonly (string|null|undefined)[]}){
++  return <>{extraMatches(row,query,visible).map(({label,value})=>
++    <Text key={label+value} style={{fontSize:13,lineHeight:19,color:'#495346'}}>{label} · {highlighted(value,query)}</Text>
++  )}</>;
++}
+diff --git a/apps/mobile/src/features/orders/order-search.ts b/apps/mobile/src/features/orders/order-search.ts
+new file mode 100644
+--- /dev/null
++++ b/apps/mobile/src/features/orders/order-search.ts
+@@ -0,0 +1,54 @@
++/** Fold the same formatting as order_term() while keeping the original UTF-16 offsets. */
++function folded(text:string) {
++  let value='',offset=0;
++  const start:number[]=[],end:number[]=[];
++  for(const c of text) {
++    const next=offset+c.length;
++    if(!/[\s.,()+/_-]/u.test(c)){
++      const lower=c.toLowerCase();
++      value+=lower;
++      for(let i=0;i<lower.length;i++){start.push(offset);end.push(next)}
++    }
++    offset=next;
++  }
++  return {value,start,end};
++}
++
++export function matchRanges(label:string,query=''): [number,number][] {
++  if(!query.trim())return [];
++  let term=folded(query.trim()).value;
++  if(!term)return [];
++  if(term.length<2){
++    // A bare digit is an exact shortcut for its corresponding new order.
++    return /^[1-9]$/.test(term)&&new RegExp('^(?:Order )?S-'+term+'$','i').test(label)?[[label.length-1,label.length]]:[];
++  }
++  const {value,start,end}=folded(label);
++  if(/^so[0-9]{1,8}$/.test(term)&&value.endsWith('so'+term.slice(2).padStart(8,'0'))){
++    // Do not highlight zeros the user did not type.
++    const from=value.length-10;
++    return [[start[from],end[from+1]],[start[value.length-term.length+2],label.length]];
++  }
++  const ranges:[number,number][]=[];
++  for(let i=value.indexOf(term);i>=0;i=value.indexOf(term,i+term.length)){
++    ranges.push([start[i],end[i+term.length-1]]);
++  }
++  return ranges;
++}
++
++const labels:Record<string,string>={
++  customer_name:'Customer',customer_company:'Company',dealer_name:'Dealer',dealer_company:'Dealer company',
++  customer_phone:'Customer phone contains',dealer_phone:'Dealer phone contains',reference:'Reference'
++};
++
++export function extraMatches(row:{search_matches?:readonly {kind:string;value:string}[]|null},query='',visible:readonly (string|null|undefined)[]=[]){
++  if(!query.trim()||!Array.isArray(row.search_matches))return [];
++  const seen=new Set(visible.filter(Boolean).map(x=>x!.trim().toLowerCase()));
++  const matches:{label:string;value:string}[]=[];
++  for(const hit of row.search_matches){
++    if(!hit || !Object.hasOwn(labels,hit.kind)||typeof hit.value!=='string')continue;
++    const value=hit.value.trim(),key=value.toLowerCase();
++    if(!value||seen.has(key)||!matchRanges(value,query).length)continue;
++    matches.push({label:labels[hit.kind],value});seen.add(key);
++  }
++  return matches;
++}
+diff --git a/apps/mobile/src/features/orders/order-search.test.mjs b/apps/mobile/src/features/orders/order-search.test.mjs
+new file mode 100644
+--- /dev/null
++++ b/apps/mobile/src/features/orders/order-search.test.mjs
+@@ -0,0 +1,20 @@
++import {test} from 'node:test';
++import assert from 'node:assert/strict';
++import {matchRanges,extraMatches} from './order-search.ts';
++const hits=(name,q)=>matchRanges(name,q).map(([i,j])=>name.slice(i,j));
++test('matching preserves original spelling, ignores formatting, and marks every occurrence',()=>{
++ assert.deepEqual(hits('SO-00014242','42'),['42','42']);
++ assert.deepEqual(hits('S-1428','42'),['42']);
++ assert.deepEqual(hits('S-1','1'),['1']);
++ assert.deepEqual(hits('S-18','1'),[]);
++ assert.deepEqual(hits('SO-00000042','so42'),['SO','42']);
++ assert.deepEqual(hits('ACME T-Shirts 42','me tsh'),['ME T-Sh']);
++ assert.deepEqual(hits('🟡 Scott SCOTT','scott'),['Scott','SCOTT']);
++ assert.deepEqual(hits('+91 9876-542-123','6542'),['6-542']);
++ for(const q of ['','a','%','._','-','   '])assert.deepEqual(hits('SALE 12',q),[]);
++});
++test('alternate matches only appear when they explain the applied query and are not visible already',()=>{
++ const row={search_matches:[{kind:'customer_company',value:'42 Textiles'},{kind:'customer_name',value:'Unit 42'},{kind:'customer_phone',value:'42'},{kind:'dealer_name',value:'Other'}]};
++ assert.deepEqual(extraMatches(row,'42',['42 Textiles']),[{label:'Customer',value:'Unit 42'},{label:'Customer phone contains',value:'42'}]);
++ assert.deepEqual(extraMatches(row,'99'),[]);
++});
+diff --git a/apps/mobile/src/features/fulfillment/useFulfillment.ts b/apps/mobile/src/features/fulfillment/useFulfillment.ts
+--- a/apps/mobile/src/features/fulfillment/useFulfillment.ts
++++ b/apps/mobile/src/features/fulfillment/useFulfillment.ts
+@@ -17,3 +17,3 @@
+ /** Strict decimal string, never convert IDs through JS numbers. */
+-export const validOrderId = (id: string) => id === '' || /^(SO-[0-9]{1,8}|P-[1-9][0-9]{0,18})$/i.test(id) || (/^[1-9]\d{0,18}$/.test(id) && (id.length < 19 || id <= '9223372036854775807')); 
++export const validOrderId = (id: string) => id === '' || /^(S-[1-9][0-9]{0,7}|SO-[0-9]{1,8}|P-[1-9][0-9]{0,18})$/i.test(id) || (/^[1-9]\d{0,18}$/.test(id) && (id.length < 19 || id <= '9223372036854775807')); 
+ 
+@@ -21,3 +21,4 @@
+   if (!scope || role !== 10) throw new Error('Dealer session and account scope are required');
+-  let state: State = { queue: blankQueue(initial?.completed===true,initial&&validOrderId(initial.orderId)?initial.orderId:'',filteredEnabled?(initial?.type??'all'):'all',filteredEnabled?(initial?.sort??'created'):'created'), detail: blankDetail() }, stopped = false, started = false, qEpoch = 0, dEpoch = 0, selected = '';
++  const validQuery=(value:string)=>filteredEnabled ? value.trim().length<=100 : validOrderId(value);
++  let state: State = { queue: blankQueue(initial?.completed===true,initial&&validQuery(initial.orderId)?initial.orderId:'',filteredEnabled?(initial?.type??'all'):'all',filteredEnabled?(initial?.sort??'created'):'created'), detail: blankDetail() }, stopped = false, started = false, qEpoch = 0, dEpoch = 0, selected = '';
+   let accessLost=false;
+@@ -42,6 +43,6 @@
+       const api=client.withSignal(abort.signal);
+-      const filtered=(api as typeof api & {dispatchQueueFiltered?:(filters:{completed:boolean;orderId?:string;type:FulfillmentType;sort:FulfillmentSort},page:{cursor:string|null;limit:number})=>ReturnType<typeof api.dispatchQueue>}).dispatchQueueFiltered;
++      const filtered=(api as typeof api & {dispatchQueueFiltered?:(filters:{completed:boolean;orderId?:string;search?:string;type:FulfillmentType;sort:FulfillmentSort},page:{cursor:string|null;limit:number})=>ReturnType<typeof api.dispatchQueue>}).dispatchQueueFiltered;
+       if((!filteredEnabled||!filtered) && (before.type!=='all'||before.sort!=='created'))throw Error('Filtered fulfillment is unavailable');
+       let orderId=before.orderId.toUpperCase();
+-      if (orderId.includes('-')) {
++      if (!filteredEnabled && orderId.includes('-')) {
+         const result=await api.orders({search:orderId},{limit:25});
+@@ -56,3 +57,3 @@
+       }
+-      const page=filteredEnabled&&filtered ? await filtered.call(api,{completed:before.completed,orderId:orderId||undefined,type:before.type,sort:before.sort},{cursor,limit:25}) : await api.dispatchQueue({completed:before.completed,orderId:orderId||undefined},{cursor,limit:25});
++      const page=filteredEnabled&&filtered ? await filtered.call(api,{completed:before.completed,search:before.orderId||undefined,type:before.type,sort:before.sort},{cursor,limit:25}) : await api.dispatchQueue({completed:before.completed,orderId:orderId||undefined},{cursor,limit:25});
+       if (stopped || !isCurrent() || request !== qEpoch) return;
+@@ -109,3 +110,3 @@
+     start: () => { if (stopped) { stopped = false; started = false; } if (!started) { started = true; void loadQueue(false); } },
+-    setFilters: (completed: boolean, orderId: string,type:FulfillmentType=state.queue.type,sort:FulfillmentSort=state.queue.sort) => { if (stopped || !isCurrent()) return false; const id = orderId.trim(); if ((!filteredEnabled&&(type!=='all'||sort!=='created')) || !validOrderId(id) || !['all','custom','ready_made'].includes(type) || !['created','due'].includes(sort)) { setQueue({ ...state.queue, error: 'Enter a valid order number.' }); return false; } stopQueue(); qCursors.clear(); setQueue(blankQueue(completed, id,type,sort)); void loadQueue(false); return true; },
++    setFilters: (completed: boolean, orderId: string,type:FulfillmentType=state.queue.type,sort:FulfillmentSort=state.queue.sort) => { if (stopped || !isCurrent()) return false; const id = orderId.trim(); if ((!filteredEnabled&&(type!=='all'||sort!=='created')) || !validQuery(id) || !['all','custom','ready_made'].includes(type) || !['created','due'].includes(sort)) { setQueue({ ...state.queue, error: 'Enter a valid order number.' }); return false; } stopQueue(); qCursors.clear(); setQueue(blankQueue(completed, id,type,sort)); void loadQueue(false); return true; },
+     refresh: () => { if (stopped || !isCurrent()) return;accessLost=false;cache?.delete(queueKey(state.queue)); stopQueue(); qCursors.clear(); setQueue({ ...state.queue, loading: false, loadingMore: false, cursor: null }); void loadQueue(false); },
+diff --git a/apps/mobile/src/features/fulfillment/FulfillmentScreen.tsx b/apps/mobile/src/features/fulfillment/FulfillmentScreen.tsx
+--- a/apps/mobile/src/features/fulfillment/FulfillmentScreen.tsx
++++ b/apps/mobile/src/features/fulfillment/FulfillmentScreen.tsx
+@@ -1 +1,2 @@
++import {highlighted,OrderMatches} from '../orders/OrderMatch';
+ import {CountBadge, choices, useFilterCounts, type CountClient} from '../../ui/FilterCounts';
+@@ -25,3 +26,3 @@
+   const [panel,setPanel]=useState<'filters'|'actions'|null>(null);
+-  const counts=useFilterCounts(client,scope,choices('type',['all','custom','ready_made'],'dispatch_queue_filtered',type=>({completed,order_id:appliedOrderId||undefined,type})));
++  const counts=useFilterCounts(client,scope,choices('type',['all','custom','ready_made'],'dispatch_queue_filtered',type=>({completed,...(filtersAvailable?{search:appliedOrderId||undefined}:{order_id:appliedOrderId||undefined}),type})));
+   const [draftType,setDraftType]=useState(type);
+@@ -31,3 +32,3 @@
+   return <View style={styles.screen}>{views}<FlatList ref={scroll.list} onLayout={scroll.onLayout} onContentSizeChange={scroll.onContentSizeChange} onScroll={scroll.onScroll} scrollEventThrottle={100} data={rows} keyExtractor={row => row.id} contentContainerStyle={styles.list} keyboardShouldPersistTaps="handled" onRefresh={onRefresh} refreshing={loading && rows.length > 0}
+-    ListHeaderComponent={<View style={styles.header}><ListSearch label="Order number" placeholder="Order number" value={orderId}
++    ListHeaderComponent={<View style={styles.header}><ListSearch label="Search orders" placeholder={filtersAvailable?"Order, customer or phone":"Order number"} value={orderId}
+         onChange={changeSearch} onSubmit={()=>onFilters(completed,orderId,type,sort)} onClear={()=>{changeSearch('');onFilters(completed,'',type,sort)}} submitLabel="Search fulfillment"
+@@ -54,4 +55,5 @@
+       return <Pressable accessibilityRole="button" accessibilityLabel={`Order ${salesLabel(item.order_number, item.order_id)}, item ${item.id}, ${delayed?'Delayed, ':''}${status}, ${quantity??'unknown'} pieces ${label.toLowerCase()}, due ${dateOnly(item.due_at)}`} onPress={()=>onOpen(item.id)} style={({pressed})=>[work.card,delayed&&delayedCardStyle,pressed&&{opacity:0.7}]}>
+-        <View style={work.row}><View style={orderStyles.orderIdentity}><View style={orderStyles.typeTile}><Icon name={completed?'check':'bag'}/></View><View style={orderStyles.identityText}><Text style={orderStyles.cardType}>Item #{item.id}{item.sample?' · Sample':''}</Text><Text style={orderStyles.cardTitle}>{salesLabel(item.order_number, item.order_id)}</Text></View></View>
++        <View style={work.row}><View style={orderStyles.orderIdentity}><View style={orderStyles.typeTile}><Icon name={completed?'check':'bag'}/></View><View style={orderStyles.identityText}><Text style={orderStyles.cardType}>Item #{item.id}{item.sample?' · Sample':''}</Text><Text style={orderStyles.cardTitle}>{highlighted(salesLabel(item.order_number, item.order_id),appliedOrderId)}</Text></View></View>
+           <View style={[work.badge,completed||item.stock_status==='ready'?{backgroundColor:'#E1EEE5'}:item.stock_status==='partial'||item.stock_status==='waiting_stock'?{backgroundColor:'#F8EBCD'}:null]}><Text style={work.badgeText}>{status}</Text></View></View>
++        <OrderMatches row={item} query={appliedOrderId}/>
+         {delayed?<Text style={{fontWeight:"700",color:"#A31828"}}>Delayed</Text>:null}<View style={orderStyles.dateRow}><Fact label={label} value={quantity==null?'Unavailable':quantity+' pcs'}/><View style={orderStyles.dateSeparator}/><Fact label="Requested for" value={dateOnly(item.due_at)}/></View>
+diff --git a/apps/mobile/src/features/fulfillment/FulfillmentUI.tsx b/apps/mobile/src/features/fulfillment/FulfillmentUI.tsx
+--- a/apps/mobile/src/features/fulfillment/FulfillmentUI.tsx
++++ b/apps/mobile/src/features/fulfillment/FulfillmentUI.tsx
+@@ -11,4 +11,4 @@
+ }
+-export function WorkLink({title, detail, icon, onPress, busy=false, danger=false}: {
+-  title:string; detail?:string; icon:IconName; onPress:()=>void; busy?:boolean; danger?:boolean;
++export function WorkLink({title, detail, titleContent, detailContent, icon, onPress, busy=false, danger=false}: {
++  title:string; detail?:string; titleContent?:React.ReactNode; detailContent?:React.ReactNode; icon:IconName; onPress:()=>void; busy?:boolean; danger?:boolean;
+ }) {
+@@ -18,4 +18,4 @@
+     <Icon name={icon} size={19} tint={danger?purchase.accent:purchase.muted}/>
+-    <View style={{flex:1,gap:3}}><Text style={[work.name,danger&&{color:purchase.accent}]}>{title}</Text>
+-      {detail?<Text style={work.meta}>{detail}</Text>:null}</View>
++    <View style={{flex:1,gap:3}}><Text style={[work.name,danger&&{color:purchase.accent}]}>{titleContent??title}</Text>
++      {detail?<Text style={work.meta}>{detailContent??detail}</Text>:null}</View>
+     {busy?<ActivityIndicator/>:<Icon name="chevron-right" size={16}/>}</Pressable>;
+diff --git a/apps/mobile/src/features/fulfillment/sales-numbers.test.mjs b/apps/mobile/src/features/fulfillment/sales-numbers.test.mjs
+--- a/apps/mobile/src/features/fulfillment/sales-numbers.test.mjs
++++ b/apps/mobile/src/features/fulfillment/sales-numbers.test.mjs
+@@ -18 +18,13 @@
+ });
++
++test('filtered dispatch searches every eligible row and carries the term across cursors',async()=>{
++ const calls=[];
++ const api={dispatchQueueFiltered:async(f,p)=>{calls.push([f.search,p.cursor]);return {data:[{id:String(calls.length)}],next_cursor:p.cursor?null:'page2'}}};
++ const c=createFulfillmentController({withSignal:()=>api},'account',10,undefined,()=>true,undefined,true);
++ for(const term of ['42','S-1','Pacific Mills']){
++  assert.ok(c.setFilters(false,term));await new Promise(r=>setImmediate(r));
++  c.loadMore();await new Promise(r=>setImmediate(r));
++  assert.deepEqual(calls.splice(0),[[term,null],[term,'page2']]);
++ }
++ c.dispose();
++});
+diff --git a/apps/mobile/src/features/coordinator/TaskEditor.tsx b/apps/mobile/src/features/coordinator/TaskEditor.tsx
+--- a/apps/mobile/src/features/coordinator/TaskEditor.tsx
++++ b/apps/mobile/src/features/coordinator/TaskEditor.tsx
+@@ -1 +1,2 @@
++import {highlighted,OrderMatches} from '../orders/OrderMatch';
+ import {CountBadge, choices, useFilterCounts} from '../../ui/FilterCounts';
+@@ -99,7 +100,7 @@
+  }
+- return <><View style={s.search}><CountBadge value={badges.orders}/><ListSearch {...search.props} label="Search order number or customer" placeholder="Order number or customer" submitLabel="Search orders"/>
+-  {selected?<WorkLink title={('Unlink order '+(selectedLabel?.match(/SO-[0-9]{4,}/)?.[0]??'')).trim()} icon="close" onPress={()=>choose(null)}/>:null}</View>
++ return <><View style={s.search}><CountBadge value={badges.orders}/><ListSearch {...search.props} label="Search order number or customer" placeholder="Order, customer or phone" submitLabel="Search orders"/>
++  {selected?<WorkLink title={('Unlink order '+(selectedLabel?.match(/(?:SO-[0-9]{4,}|S-[1-9][0-9]*)/)?.[0]??'')).trim()} icon="close" onPress={()=>choose(null)}/>:null}</View>
+   <FlatList key={key} data={rows.items} keyExtractor={order=>order.id} style={s.orderList} contentContainerStyle={s.orderListContent}
+    keyboardDismissMode="on-drag" onEndReached={loadNext} onEndReachedThreshold={0.6}
+-   renderItem={({item})=><OrderOption order={item} photo={photos?.get(item.customer_id)} selected={item.id===selected} choose={choose}/>}
++   renderItem={({item})=><OrderOption query={search.query} order={item} photo={photos?.get(item.customer_id)} selected={item.id===selected} choose={choose}/>}
+    ListEmptyComponent={rows.error?null:rows.loading?<OrderListSpinner label="Loading orders"/>:
+@@ -118,3 +119,3 @@
+ 
+-function OrderOption({order,photo,selected,choose}:{
++function OrderOption({query,order,photo,selected,choose}:{query:string;
+  order:OrderSummary;photo?:MediaReference;selected:boolean;choose:(id:string,label:string)=>void;
+@@ -131,4 +132,5 @@
+   <View style={s.orderBody}>
+-   <Text style={s.orderNumber}>{title}</Text>
+-   {customer?<Text numberOfLines={2} style={s.customer}>{customer}</Text>:null}
++   <Text style={s.orderNumber}>{highlighted(title,query)}</Text>
++   {customer?<Text numberOfLines={query?undefined:2} style={s.customer}>{highlighted(customer,query)}</Text>:null}
++   <OrderMatches row={order} query={query} visible={[customer,orderNumber(order)]}/>
+    <View style={s.orderMeta}><OrderStatusBadge status={status}/>{quantity?<Text style={work.caption}>{quantity}</Text>:null}</View>
+diff --git a/apps/mobile/src/features/coordinator/CoordinatorTasks.tsx b/apps/mobile/src/features/coordinator/CoordinatorTasks.tsx
+--- a/apps/mobile/src/features/coordinator/CoordinatorTasks.tsx
++++ b/apps/mobile/src/features/coordinator/CoordinatorTasks.tsx
+@@ -1 +1,2 @@
++import {highlighted,OrderMatches} from '../orders/OrderMatch';
+ import {choices, useFilterCounts} from '../../ui/FilterCounts';
+@@ -133,6 +134,7 @@
+    <Icon name={task.state===1?'check':'calendar'} tint={task.state===1?color.success:color.muted} size={20}/>
+-   <View style={styles.grow}><Text numberOfLines={2} style={work.section}>{task.note}</Text>
++   <View style={styles.grow}><Text numberOfLines={2} style={work.section}>{highlighted(task.note,query)}</Text>
+     <Text style={work.meta}>Due {dateTimeLabel(task.deadline)}</Text>
+     {!!task.assignees?.length&&<Text numberOfLines={1} style={work.meta}>{task.assignees.map(person=>person.name||'#'+person.id).join(', ')}</Text>}
+-    {!!task.order_id&&<Text style={work.caption}>Order {salesLabel(task.order_number, task.order_id)}</Text>}
++    {!!task.order_id&&<Text style={work.caption}>Order {highlighted(salesLabel(task.order_number, task.order_id),query)}</Text>}
++    <OrderMatches row={task} query={query}/>
+    </View><Icon name="chevron-right" tint={color.muted} size={18}/>
+diff --git a/apps/mobile/src/features/admin/SalesFilters.tsx b/apps/mobile/src/features/admin/SalesFilters.tsx
+--- a/apps/mobile/src/features/admin/SalesFilters.tsx
++++ b/apps/mobile/src/features/admin/SalesFilters.tsx
+@@ -1,6 +1,7 @@
+ import {choices, useFilterCounts} from '../../ui/FilterCounts';
+-import { salesCode } from '../orders/order-number';
++import {highlighted,OrderMatches} from '../orders/OrderMatch';
++import { orderNumber } from '../orders/order-number';
+ import React, { useState, useEffect } from 'react';
+-import { Text, View } from 'react-native';
+-import type { SalesReportKind, SalesReportFilters } from '@canto/shared/squad';
++import { Pressable, Text, View } from 'react-native';
++import type { OrderSummary, SalesReportKind, SalesReportFilters } from '@canto/shared/squad';
+ import { Button, Field } from '../../ui';
+@@ -22,21 +23,24 @@
+   const [search, setSearch] = useState('');
+-  const [lookup, setLookup] = useState<{code:string; scope:string; id?:string}>();
+-  const code = item && search ? salesCode(search) : undefined;
+-  const resolved = lookup?.code === code && lookup?.scope === p.scope ? lookup : undefined;
+-  useEffect(() => {
+-    if (!code || !open) return;
+-    const abort = new AbortController();
+-    const timer = setTimeout(async () => {
+-      const normalized = 'SO-' + code.slice(3).padStart(8, '0');
+-      let id: string | undefined;
+-      try {
+-        const page = await p.client.withSignal(abort.signal).orders({search:normalized},{limit:25});
+-        id = page.data.find(row => row.order_number === normalized)?.id;
+-      } catch { /* Do not submit an unfiltered report after a failed lookup. */ }
+-      if (!abort.signal.aborted && p.current()) setLookup({code,scope:p.scope,id});
+-    }, 250);
+-    return () => { clearTimeout(timer); abort.abort(); };
+-  }, [code, open, p.client, p.scope]);
++  const [cursor,setCursor]=useState<string|null>(null);
++  const [lookup,setLookup]=useState<{code:string;scope:string;rows:OrderSummary[];next?:string|null;id?:string;error?:boolean}>();
++  const code=item ? search.trim() : '';
++  const resolved=lookup?.code===code && lookup?.scope===p.scope ? lookup : undefined;
++  useEffect(()=>{
++    if(!code||!open||code.length>100)return;
++    const abort=new AbortController();
++    const timer=setTimeout(async()=>{
++      try{
++        const page=await p.client.withSignal(abort.signal).orders({search:code},{limit:12,cursor});
++        if(abort.signal.aborted||!p.current())return;
++        const key=code.toUpperCase().replace(/^SO-(\d{1,8})$/,(_,v:string)=>'SO-'+v.padStart(8,'0'));
++        const exact=page.data.find(row=>orderNumber(row)===key&&/^(S|SO)-[0-9]+$/.test(key));
++        setLookup({code,scope:p.scope,rows:page.data,next:page.next_cursor,id:exact?.id});
++      }catch{
++        if(!abort.signal.aborted&&p.current())setLookup({code,scope:p.scope,rows:[],error:true});
++      }
++    },300);
++    return ()=>{clearTimeout(timer);abort.abort()};
++  },[code,cursor,open,p.client,p.scope]);
+   const invalidItem = !!draft.item_id && !/^[1-9]\d{0,18}$/.test(draft.item_id);
+-  const invalid = invalidItem || (!!search && !resolved?.id);
++  const invalid = invalidItem || (!!code && !resolved?.id);
+   const criteria = {...draft,order_id:resolved?.id,...Object.fromEntries(Object.entries(picks).map(([key,item])=>[key,item?.id]))};
+@@ -57,3 +61,3 @@
+   const reset = () => {
+-    setSearch('');
++    setCursor(null);setSearch('');
+     setLookup(undefined);
+@@ -154,5 +158,5 @@
+           <Field
+-            label="Sales order number"
++            label="Order, customer or phone"
+             value={search}
+-            onChangeText={(v) => { const next = v.trim().toUpperCase(); if (next !== search) { setLookup(undefined); setSearch(next); } }}
++            onChangeText={(v) => { if (v !== search) { setCursor(null);setLookup(undefined);setSearch(v.slice(0,100)); } }}
+           />
+@@ -163,5 +167,17 @@
+           />
+-          {search && !code ? <Text style={work.error}>Enter a sales number such as SO-00000023.</Text> : null}
+-          {code && !resolved ? <Text style={work.meta}>Checking order…</Text> : null}
+-          {code && resolved && !resolved.id ? <Text style={work.error}>No accessible order found. Check the number and try again.</Text> : null}
++          {code&&!resolved?<Text style={work.meta}>Looking up orders…</Text>:null}
++          {resolved?.error?<Text style={work.error}>Could not load orders. Try again.</Text>:null}
++          {resolved&&!resolved.error&&!resolved.rows.length?<Text style={work.meta}>No matching orders</Text>:null}
++          {resolved?.rows.map(row=>{
++            const customer=row.customer_company_name||row.customer_name,number=orderNumber(row);
++            return <Pressable key={row.id} accessibilityRole="radio" accessibilityState={{checked:row.id===resolved.id}}
++              style={[work.card,row.id===resolved.id&&{backgroundColor:'#E5F1E8'}]}
++              onPress={()=>setLookup({...resolved,id:row.id})}>
++              <Text style={work.name}>{highlighted(number,code)}{row.id===resolved.id?' ✓':''}</Text>
++              {customer?<Text style={work.meta}>{highlighted(customer,code)}</Text>:null}
++              <OrderMatches row={row} query={code} visible={[customer,number]}/>
++            </Pressable>
++          })}
++          {resolved?.next?<Button title="Next orders" onPress={()=>{setCursor(resolved.next??null);setLookup(undefined)}}/>:null}
++          {cursor?<Button title="First orders" onPress={()=>{setCursor(null);setLookup(undefined)}}/>:null}
+           {invalidItem ? <Text style={work.error}>Use a positive whole number for the item.</Text> : null}
+@@ -180,3 +196,3 @@
+             draft.comparison?.replaceAll('_', ' '),
+-            code && 'Order SO-' + code.slice(3).padStart(8, '0'),
++            resolved?.rows.find(row=>row.id===resolved.id)?.order_number || code,
+             draft.item_id && 'Item #' + draft.item_id,
+diff --git a/apps/mobile/src/features/admin/CoverageAudit.tsx b/apps/mobile/src/features/admin/CoverageAudit.tsx
+--- a/apps/mobile/src/features/admin/CoverageAudit.tsx
++++ b/apps/mobile/src/features/admin/CoverageAudit.tsx
+@@ -1 +1,2 @@
++import {highlighted,OrderMatches} from '../orders/OrderMatch';
+ import React,{useEffect,useRef,useState} from 'react';
+@@ -12,3 +13,3 @@
+ import { dateTimeLabel } from '../orders/OrdersScreen';
+-import { orderNumber, salesCode } from '../orders/order-number';
++import { orderNumber } from '../orders/order-number';
+ import { type Context, validDate } from './model';
+@@ -38,5 +39,5 @@
+     &&draft.before>draft.from&&Date.parse(draft.before)-Date.parse(draft.from)<=366*86400000))
+-    &&(!draft.number||!!salesCode(draft.number));
++    &&(!draft.number||(draft.number.trim().length>0&&draft.number.length<=100));
+   if(editing)return <Page title="Filter covered orders" back={()=>edit(false)}>
+-    <Field label="SO number" value={draft.number||''} onChangeText={number=>setDraft({...draft,number:number.trim().toUpperCase()})}/>
++    <Field label="Order, customer or phone" value={draft.number||''} onChangeText={number=>setDraft({...draft,number})}/>
+     <Field label="From · YYYY-MM-DD" value={draft.from||''} onChangeText={from=>setDraft({...draft,from})}/>
+@@ -47,6 +48,6 @@
+         onPick={person=>{pick({...people,[id]:person});setDraft({...draft,[id]:person.id})}}/>)}
+-    {!valid?<Text style={work.error}>Check the SO number and date range.</Text>:null}
++    {!valid?<Text style={work.error}>Check the search and date range.</Text>:null}
+     <Button title="Apply filters" disabled={!valid} onPress={()=>{
+       const next={...draft};
+-      if(!next.number)delete next.number;
++      if(!next.number?.trim())delete next.number;else next.number=next.number.trim();
+       if(!next.from){delete next.from;delete next.before}
+@@ -72,3 +73,5 @@
+       <View style={work.card}>
+-        <WorkLink title={r.customer_name} icon="orders" detail={orderNumber(r)+' · '+dateTimeLabel(r.placed_at)} onPress={()=>select(r)}/>
++        <WorkLink title={r.customer_name} titleContent={highlighted(r.customer_name,filters.number)}
++          detailContent={<>{highlighted(orderNumber(r),filters.number)} · {dateTimeLabel(r.placed_at)}</>} icon="orders" detail={orderNumber(r)+' · '+dateTimeLabel(r.placed_at)} onPress={()=>select(r)}/>
++        <OrderMatches row={r} query={filters.number} visible={[r.customer_name,orderNumber(r)]}/>
+         <Text style={work.name}>{milestoneAmount(r.total_amount)} · {r.contribution}</Text>
+diff --git a/apps/mobile/src/features/people/StaffOrderHistory.tsx b/apps/mobile/src/features/people/StaffOrderHistory.tsx
+--- a/apps/mobile/src/features/people/StaffOrderHistory.tsx
++++ b/apps/mobile/src/features/people/StaffOrderHistory.tsx
+@@ -24,3 +24,3 @@
+    <Text accessibilityRole="header" style={work.section}>{title}</Text>
+-   <ListSearch label="Search order number" placeholder="Order number" value={search} onChange={setSearch}
++   <ListSearch label="Search orders" placeholder="Order, customer or phone" value={search} onChange={setSearch}
+      onSubmit={()=>onApply(state,type,search.trim())} onClear={()=>{setSearch('');onApply(state,type,'')}} submitLabel="Search orders"
+@@ -29,3 +29,3 @@
+    {!rows.length&&!busy?<Text style={work.meta}>No orders found.</Text>:null}
+-   {rows.map(order=><OrderCard key={order.id} coordinator={coordinator} customerPhoto={customerPhotos?.get(order.customer_id)} order={order.customer_name||!customerName?order:{...order,customer_name:customerName}} delayed={false} onPress={()=>onOpen(order.id)}/>)}
++   {rows.map(order=><OrderCard query={appliedSearch} key={order.id} coordinator={coordinator} customerPhoto={customerPhotos?.get(order.customer_id)} order={order.customer_name||!customerName?order:{...order,customer_name:customerName}} delayed={false} onPress={()=>onOpen(order.id)}/>)}
+    {onMore?<PurchaseLink label="More orders" disabled={busy} onPress={onMore}/>:null}
+diff --git a/apps/mobile/src/features/people/CoordinatorCustomerView.tsx b/apps/mobile/src/features/people/CoordinatorCustomerView.tsx
+--- a/apps/mobile/src/features/people/CoordinatorCustomerView.tsx
++++ b/apps/mobile/src/features/people/CoordinatorCustomerView.tsx
+@@ -311,4 +311,4 @@
+         <ListSearch
+-          label='Search order number'
+-          placeholder='Order number'
++          label='Search orders'
++          placeholder='Order, customer or phone'
+           value={search}
+@@ -377,3 +377,3 @@
+         renderItem={({ item }: { item: OrderSummary }) => (
+-          <OrderCard
++          <OrderCard query={filters.search}
+             order={item}
+@@ -399,3 +399,3 @@
+               message={filters.state || filters.type !== undefined || filters.search
+-                ? 'Try another order number or clear your filters.'
++                ? 'Try another search or clear your filters.'
+                 : ownerHistory ? 'No one else has taken an order for this customer yet.' : 'This customer has no orders yet.'}
+diff --git a/packages/shared/squad.d.ts b/packages/shared/squad.d.ts
+--- a/packages/shared/squad.d.ts
++++ b/packages/shared/squad.d.ts
+@@ -97,3 +97,5 @@
+ }
++export type OrderSearchMatch = {kind:string;value:string};
+ export interface OrderSummary {
++  search_matches?:OrderSearchMatch[]|null;
+   coverage?:{owner_id:string;owner_name:string;credited_id:string;credited_name:string;handler_id:string;handler_name:string;current_owner_id:string|null;current_owner_name:string|null;can_process:boolean;can_handoff:boolean};
+@@ -158,2 +160,4 @@
+ export interface Task extends SavedEntity {
++  search_matches?:OrderSearchMatch[]|null;
++
+   order_number?:string|null;
+@@ -170,2 +174,4 @@
+ export type CoverageAuditOrder = Omit<MilestoneOrder,'covered'|'can_open'> & {
++  search_matches?:OrderSearchMatch[]|null;
++
+   owner_id:string;credited_id:string;handler_id:string|null;creator_id:string;customer_id:string;
+@@ -318,3 +324,5 @@
+ export interface WorkDetail extends SavedEntity {order_number?:string|null;order_id:EntityId;product_id:EntityId|null;sample:boolean|null;planned_quantity:number;quantities:Page<WorkSize>;history:Page<WorkHistoryRow>}
+-export interface WorkQueueItem extends SavedEntity {order_number?:string|null;order_id:EntityId;product_id:EntityId|null;cutter_id:EntityId|null;sample:boolean|null;cut:number;assigned:number;inspected:number;dispatched:number;due_at:string|null;prime:boolean;held:boolean}
++export interface WorkQueueItem extends SavedEntity {
++  search_matches?:OrderSearchMatch[]|null;
++order_number?:string|null;order_id:EntityId;product_id:EntityId|null;cutter_id:EntityId|null;sample:boolean|null;cut:number;assigned:number;inspected:number;dispatched:number;due_at:string|null;prime:boolean;held:boolean}
+ export interface OperationalItemRow {id:EntityId;order_id:EntityId;product_name:string|null;quantity:number;tailor_id:EntityId|null;assigned:number;inspected:number;completed:boolean;needs_reconciliation:boolean;due_at:string|null;created_at:string|null;version:Version}
+@@ -583,3 +591,3 @@
+   cuttingQueue(filters?:{completed?:boolean;orderId?:EntityId},page?:PageRequest):Promise<Page<WorkQueueItem>>;
+-  dispatchQueueFiltered(filters?:{completed?:boolean;orderId?:EntityId;type?:'all'|'custom'|'ready_made';sort?:'created'|'due'},page?:PageRequest):Promise<Page<WorkQueueItem & Partial<DealerAvailability>>>;
++  dispatchQueueFiltered(filters?:{completed?:boolean;orderId?:EntityId;search?:string;type?:'all'|'custom'|'ready_made';sort?:'created'|'due'},page?:PageRequest):Promise<Page<WorkQueueItem & Partial<DealerAvailability>>>;
+   dispatchQueue(filters?:{completed?:boolean;orderId?:EntityId},page?:PageRequest):Promise<Page<WorkQueueItem & Partial<DealerAvailability>>>;
+diff --git a/packages/shared/squad.js b/packages/shared/squad.js
+--- a/packages/shared/squad.js
++++ b/packages/shared/squad.js
+@@ -22,3 +22,3 @@
+ // Positive list: binding a query signal must never make a command cancellable.
+-const CANCELLABLE_READS=new Set(`v1_push_health v1_sc_order_buyer v1_milestone_orders v1_coverage_audit v1_cache_validate v1_cache_revision v1_home_catalog v1_me v1_app_bootstrap v1_audit_list v1_base_product_get v1_banners_list v1_catalog_options v1_catalog_search_options v1_category_brands v1_catalog_tree v1_configuration_quote v1_configurator_options v1_coordinator_requests v1_coordinator_request_receipt v1_cutting_detail v1_cutting_queue v1_dashboard v1_order_stats v1_people_order_counts v1_dealer_cancel_eligibility v1_dealer_customer_item_get v1_dealer_stock v1_deliveries_list v1_delivery_failures v1_dispatch_detail v1_dispatch_queue v1_dispatch_queue_filtered v1_document_get v1_documents_list v1_factories_list v1_factory_queue v1_import_status v1_integration_get v1_job_get v1_jobs_list v1_jobsheets_list v1_mail_settings_read v1_milestones_list v1_milestone_progress v1_notifications_list v1_operational_items v1_order_get v1_order_item_get v1_checkout_quote_status v1_order_placement_receipt v1_orders_list v1_filter_counts v1_people_list v1_coordinator_customers v1_coordinator_customer_read v1_dealer_customer_count v1_person_get v1_payment_instructions v1_presets_list v1_product_images v1_production_progress v1_promotions_list v1_ratings_list v1_relationship_options v1_responsibilities_list v1_responsibility_get v1_rmp_detail v1_rmp_share v1_rmp_search v1_rmp_variants v1_sales_coordinator_metrics v1_sales_report v1_settings_read v1_tailor_earnings v1_tailor_leaderboard v1_tailor_work v1_task_assignees v1_task_get v1_tasks_list v1_work_metrics v1_warehouse_schedule_status v1_weekly_tailor_schedule_status v1_airtable_reports_status`.split(' '));
++const CANCELLABLE_READS=new Set(`v1_dispatch_queue_search v1_push_health v1_sc_order_buyer v1_milestone_orders v1_coverage_audit v1_cache_validate v1_cache_revision v1_home_catalog v1_me v1_app_bootstrap v1_audit_list v1_base_product_get v1_banners_list v1_catalog_options v1_catalog_search_options v1_category_brands v1_catalog_tree v1_configuration_quote v1_configurator_options v1_coordinator_requests v1_coordinator_request_receipt v1_cutting_detail v1_cutting_queue v1_dashboard v1_order_stats v1_people_order_counts v1_dealer_cancel_eligibility v1_dealer_customer_item_get v1_dealer_stock v1_deliveries_list v1_delivery_failures v1_dispatch_detail v1_dispatch_queue v1_dispatch_queue_filtered v1_document_get v1_documents_list v1_factories_list v1_factory_queue v1_import_status v1_integration_get v1_job_get v1_jobs_list v1_jobsheets_list v1_mail_settings_read v1_milestones_list v1_milestone_progress v1_notifications_list v1_operational_items v1_order_get v1_order_item_get v1_checkout_quote_status v1_order_placement_receipt v1_orders_list v1_filter_counts v1_people_list v1_coordinator_customers v1_coordinator_customer_read v1_dealer_customer_count v1_person_get v1_payment_instructions v1_presets_list v1_product_images v1_production_progress v1_promotions_list v1_ratings_list v1_relationship_options v1_responsibilities_list v1_responsibility_get v1_rmp_detail v1_rmp_share v1_rmp_search v1_rmp_variants v1_sales_coordinator_metrics v1_sales_report v1_settings_read v1_tailor_earnings v1_tailor_leaderboard v1_tailor_work v1_task_assignees v1_task_get v1_tasks_list v1_work_metrics v1_warehouse_schedule_status v1_weekly_tailor_schedule_status v1_airtable_reports_status`.split(' '));
+ // React Native's AbortController polyfill may not provide throwIfAborted or reason.
+@@ -429,3 +429,3 @@
+     }),
+-    dispatchQueueFiltered: (filters = {},page = {}) => call("v1_dispatch_queue_filtered", {p_completed:filters.completed??false,p_order_id:filters.orderId??null,p_type:filters.type??"all",p_sort:filters.sort??"created",p_cursor:page.cursor??null,p_limit:page.limit??30}),
++    dispatchQueueFiltered: (filters = {},page = {}) => call(filters.search?"v1_dispatch_queue_search":"v1_dispatch_queue_filtered", {p_completed:filters.completed??false,...(filters.search?{p_search:filters.search}:{p_order_id:filters.orderId??null}),p_type:filters.type??"all",p_sort:filters.sort??"created",p_cursor:page.cursor??null,p_limit:page.limit??30}),
+     jobsheets: (filters = {},page = {}) => call("v1_jobsheets_list", {
