@@ -1,0 +1,81 @@
+diff --git a/apps/mobile/src/features/catalogue/StockAudience.ts b/apps/mobile/src/features/catalogue/StockAudience.ts
+--- a/apps/mobile/src/features/catalogue/StockAudience.ts
++++ b/apps/mobile/src/features/catalogue/StockAudience.ts
+@@ -4,2 +4,6 @@
+ export const StockAudience=createContext<number|null>(null);
+-export function useSplitStock(){const role=useContext(StockAudience);return role===0||role===1}
++export function useSplitStock() {
++  const role = useContext(StockAudience);
++  // Admin, sales coordinator, customer and dealer. Keep unknown viewers on totals.
++  return role === 0 || role === 1 || role === 3 || role === 10;
++}
+diff --git a/apps/mobile/src/features/workspace/Workspace.tsx b/apps/mobile/src/features/workspace/Workspace.tsx
+--- a/apps/mobile/src/features/workspace/Workspace.tsx
++++ b/apps/mobile/src/features/workspace/Workspace.tsx
+@@ -1 +1,2 @@
++import {StockAudience} from '../catalogue/StockAudience';
+ import {useOrderRatingGate} from '../feedback/OrderRatingGate';
+@@ -224,3 +225,9 @@
+ };
+-export function Workspace(props:Props){return <AccountFeedbackProvider key={JSON.stringify([props.client.projectRef,props.identity.auth_id,props.identity.write_state?.generation])}><WorkspaceContent {...props}/></AccountFeedbackProvider>}
++export function Workspace(props:Props) {
++  return <AccountFeedbackProvider key={JSON.stringify([props.client.projectRef,props.identity.auth_id,props.identity.write_state?.generation])}>
++    <StockAudience.Provider value={props.identity.role}>
++      <WorkspaceContent {...props}/>
++    </StockAudience.Provider>
++  </AccountFeedbackProvider>;
++}
+ function WorkspaceContent({ designerOnly, customerCountEnabled=false, filteredQueueEnabled=false, paymentInstructionsEnabled=false, pdfPreviewEnabled=false, pdfSaveEnabled=false, readGuard, productShareAction, notificationIntent, onNotificationHandled, notificationHost, feedbackRuntime, dealerOperations, placementRuntime, referencePreview, referenceCropSession, designCaptureSession, designCaptureEnabled=false, brandingDocumentSession, brandingDocumentEnabled=false, emailChange, pickerSession, accountIntents, commandFence, client, identity, onSignOut, onRefreshIdentity, otaReady, onReloadUpdate, updateRestartRef, share, drafts, draftReady, guard, cartOwner, dealerCartCoordinator, cartScope, cartCurrent, verificationEpoch, isCurrentNativeIdentity, contactEnabled, documentShareEnabled, build, closure }: Props) {
+diff --git a/apps/mobile/src/features/cart/PickupAndStock.opt-in.mjs b/apps/mobile/src/features/cart/PickupAndStock.opt-in.mjs
+--- a/apps/mobile/src/features/cart/PickupAndStock.opt-in.mjs
++++ b/apps/mobile/src/features/cart/PickupAndStock.opt-in.mjs
+@@ -49,3 +49,4 @@
+  const product={id:'4',size_name:'M',availability};
+- for(const role of [0,1,3,10,null]){
++ for(const role of [0,1,3,10,2,null]){
++  const split = [0,1,3,10].includes(role);
+   let root;
+@@ -55,6 +56,6 @@
+   const pairs=root.root.findAllByProps({accessibilityLabel:'Stock in 1 day: 0, in 3 days: 23'});
+-  assert.equal(pairs.length,role===1||role===0?1:0);
+-  assert.equal((text.match(/1 day 0 3 days 23/g)||[]).length,role===1||role===0?1:0);
++  assert.equal(pairs.length,split?1:0);
++  assert.equal((text.match(/1 day 0 3 days 23/g)||[]).length,split?1:0);
+   assert.doesNotMatch(text,/\bAvailable\b/i);
+-  if(role!==1&&role!==0)assert.match(text,/23 pieces in stock/);
++  if(!split)assert.match(text,/23 pieces in stock/);
+   await act(async()=>root.unmount());
+@@ -64,3 +65,3 @@
+ test('read-only and purchase headers omit split stock but product cards keep it',async()=>{
+- for(const role of [0,1]){
++ for(const role of [0,1,3,10]){
+   for(const props of [{detail:true},{purchaseLayout:true},{compact:true}]){
+diff --git a/apps/mobile/src/features/cart/RmpQuantityScreen.accessibility.opt-in.mjs b/apps/mobile/src/features/cart/RmpQuantityScreen.accessibility.opt-in.mjs
+--- a/apps/mobile/src/features/cart/RmpQuantityScreen.accessibility.opt-in.mjs
++++ b/apps/mobile/src/features/cart/RmpQuantityScreen.accessibility.opt-in.mjs
+@@ -2,2 +2,3 @@
+ // CART_RENDERER_MANIFEST=/path/to/package.json node --test apps/mobile/src/features/cart/RmpQuantityScreen.accessibility.opt-in.mjs
++import '../../../tests/support/mounted-fallback.mjs';
+ import {registerHooks,createRequire} from 'node:module';import {readFileSync} from 'node:fs';import {pathToFileURL} from 'node:url';import test from 'node:test';import assert from 'node:assert/strict';
+@@ -116,3 +117,12 @@
+  assert.ok(!content().includes('Total stock'));
+- await act(async()=>root.update(tree(3,items)));
++ for(const role of [0,1,3,10]){
++  await act(async()=>root.update(tree(role,items)));
++  for(const label of ['Stock in 1 day: 0, in 3 days: 9','Stock in 1 day: 20, in 3 days: 10','Stock in 1 day: 20, in 3 days: 19']){
++   assert.equal(root.root.findAllByProps({accessibilityLabel:label}).length,1);
++  }
++  await act(async()=>root.update(tree(role,[item('M','partial',8,null)])));
++  assert.ok(content().includes('Availability incomplete'));
++  assert.ok(!content().includes('Total stock'));
++ }
++ await act(async()=>root.update(tree(null,items)));
+  assert.ok(!content().includes('1 day')&&!content().includes('3 days'));
+diff --git a/apps/mobile/src/features/catalogue/category-card-facts.test.mjs b/apps/mobile/src/features/catalogue/category-card-facts.test.mjs
+--- a/apps/mobile/src/features/catalogue/category-card-facts.test.mjs
++++ b/apps/mobile/src/features/catalogue/category-card-facts.test.mjs
+@@ -9,3 +9,3 @@
+ });
+-test('stock band uses both counts only for a coordinator with complete stock',()=>{
++test('stock band uses both counts only when enabled and stock is complete',()=>{
+  const product={id:'12',availability:{status:'ready',one_day:0,three_day:18}};
