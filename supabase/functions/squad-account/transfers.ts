@@ -43,7 +43,7 @@ export async function transferRequest(deps:TransferDependencies,auth:string,rout
   const grant:Grant=await deps.rpc(auth,'account_transfer_grant',{p_id:id});
   if(grant.id!==id||grant.bucket!=='squad-transfers'||!/^\d+$/.test(grant.generation)||grant.path!==`g${grant.generation}/${id}/export.csv`||!Number.isSafeInteger(Number(grant.bytes))||Number(grant.bytes)<1||Number(grant.bytes)>TRANSFER_MAX_BYTES||!/^([a-f0-9]{64})$/.test(grant.sha256))throw new AccountError('TRANSFER_UNAVAILABLE',503);
   const ttl=120,signed=await deps.signDownload(grant.path,ttl);if(!signed.startsWith('/object/sign/squad-transfers/'+grant.path+'?')||signed.includes('\\'))throw new AccountError('TRANSFER_UNAVAILABLE',503);
-  const url=new URL(deps.storageUrl+signed);url.searchParams.set('download','squad-'+id+'.csv');return{id,url:url.href,expires_in:ttl,bytes:grant.bytes,sha256:grant.sha256,generation:grant.generation};
+  const url=new URL(deps.storageUrl+signed);url.searchParams.set('download','scott-one-'+id+'.csv');return{id,url:url.href,expires_in:ttl,bytes:grant.bytes,sha256:grant.sha256,generation:grant.generation};
  }
  throw new AccountError('NOT_FOUND',404);
 }

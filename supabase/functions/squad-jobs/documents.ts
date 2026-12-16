@@ -10,7 +10,7 @@ export const digest=async(bytes:Uint8Array)=>Array.from(new Uint8Array(await cry
 export function validDocumentPath(path:string){return /^g[0-9]+\/[a-f0-9-]{36}\/[a-f0-9-]{36}\/(document|part-[0-9]{4})\.pdf$/.test(path);}
 export async function mergeDocument(snapshot:Snapshot,parts:Part[],storage:DocumentStorage){
  if(!Array.isArray(parts)||parts.length<2||parts.length>200||parts.reduce((n,p)=>n+p.bytes,0)>48*1024*1024||parts.reduce((n,p)=>n+p.pages,0)>5000)throw new DocumentError('RENDER_LIMIT');
- const doc=await PDFDocument.create();doc.setTitle({catalogue:'Product catalogue',tailor_weekly:'Weekly work and payment report',delivery_challan:'Delivery challan'}[snapshot.kind]);doc.setCreationDate(new Date(snapshot.captured_at));doc.setModificationDate(new Date(snapshot.captured_at));doc.setProducer('Squad One documents v1');
+ const doc=await PDFDocument.create();doc.setTitle({catalogue:'Product catalogue',tailor_weekly:'Weekly work and payment report',delivery_challan:'Delivery challan'}[snapshot.kind]);doc.setCreationDate(new Date(snapshot.captured_at));doc.setModificationDate(new Date(snapshot.captured_at));doc.setProducer('Scott One documents v1');
  for(const part of parts){
   const bytes=await storage.part(part);const input=await PDFDocument.load(bytes,{updateMetadata:false});
   if(input.getPageCount()!==part.pages)throw new DocumentError('RENDER_FAILED');

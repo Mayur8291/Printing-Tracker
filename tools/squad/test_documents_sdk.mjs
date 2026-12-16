@@ -10,7 +10,7 @@ const client=createClient(config.url,config.anon,{auth:{persistSession:false,aut
 const {error}=await client.auth.signInWithPassword(config.credentials);if(error)throw new Error('Controlled login failed');
 try{
  const delivery=(config.synthetic_media||config.cron_mode)?'download':'email';
- const sdk=createSquadClient(client),timings=[];const spec={selection:{class_ids:config.classes},company_name:'Squad One staging acceptance',remarks:'Controlled acceptance test. Not a commercial offer.',delivery};
+ const sdk=createSquadClient(client),timings=[];const spec={selection:{class_ids:config.classes},company_name:'Scott One staging acceptance',remarks:'Controlled acceptance test. Not a commercial offer.',delivery};
  let started=performance.now();const requested=await sdk.requestDocument('catalogue',spec,config.command);timings.push({operation:'request',wall_ms:performance.now()-started});
  assert.deepEqual(await sdk.requestDocument('catalogue',spec,config.command),requested);
  await assert.rejects(sdk.downloadDocument(requested.id),e=>e instanceof SquadError);

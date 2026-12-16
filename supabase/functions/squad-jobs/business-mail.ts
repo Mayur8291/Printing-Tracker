@@ -109,7 +109,7 @@ export function businessMessage(m: BusinessMail, attachment?: Uint8Array) {
       scalar(d.item_id)
     }\nSystem price: INR ${scalar(d.original_price)}\nChanged price: INR ${
       scalar(d.changed_price)
-    }\n\nReview the current order in Squad One.`;
+    }\n\nReview the current order in Scott One.`;
   } else if (m.kind === "bulk_price_result") {
     subject = "Ready-made price import: " + line(d.status, 30);
     text = `Transfer: ${line(d.transfer_id)}\nStatus: ${
@@ -145,10 +145,10 @@ export function businessMessage(m: BusinessMail, attachment?: Uint8Array) {
     if (!Object.hasOwn(roles, Number(d.role))) {
       throw new Error("invalid_business_message");
     }
-    subject = "Welcome to Squad One";
+    subject = "Welcome to Scott One";
     text = `Hello ${scalar(d.name)},\n\nYour ${
       roles[Number(d.role)]
-    } account is ready. Existing users can keep using their current password. For a new account, ask your administrator to send the secure account invitation, then enter its verification code in Squad One to set your password.\n\nWe never send passwords by email. Business permissions continue to depend on your current role and approval status.`;
+    } account is ready. Existing users can keep using their current password. For a new account, ask your administrator to send the secure account invitation, then enter its verification code in Scott One to set your password.\n\nWe never send passwords by email. Business permissions continue to depend on your current role and approval status.`;
   } else {
     const label = {
       catalogue: "catalogue",
@@ -259,7 +259,7 @@ export function businessMailer(
       const result = await Promise.race([
         transport.sendMail({
           ...content,
-          from: { address: config.sender, name: "Squad One" },
+          from: { address: config.sender, name: "Scott One" },
         }),
         timeout,
       ]);

@@ -23,7 +23,7 @@ function Navigation({ identity, navItems, activePath, onNavigate, onSignOut }) {
   const { setOpenMobile } = useSidebar();
   const groups = [...new Set(navItems.map((item) => item.group || "Workspace"))];
   const name = identity?.name || identity?.display_name || identity?.user?.name || identity?.email || "Your account";
-  const role = identity?.role_name || identity?.roleName || identity?.role_label || "Squad One";
+  const role = identity?.role_name || identity?.roleName || identity?.role_label || "Scott One";
   const navigate = (event, href) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
     event.preventDefault();
@@ -32,10 +32,10 @@ function Navigation({ identity, navItems, activePath, onNavigate, onSignOut }) {
   };
   return <Sidebar collapsible="icon" aria-label="Main navigation">
     <SidebarHeader className="border-b border-sidebar-border p-3">
-      <SidebarMenu><SidebarMenuItem><SidebarMenuButton asChild size="lg" tooltip="Squad One home">
+      <SidebarMenu><SidebarMenuItem><SidebarMenuButton asChild size="lg" tooltip="Scott One home">
         <a href="/squad/home" onClick={(event) => navigate(event, "/squad/home")}>
           <img src="/brand-logo.png" alt="" width="32" height="32" className="size-8 shrink-0 object-contain" />
-          <span className="grid min-w-0 leading-tight"><span className="truncate text-sm font-semibold">Squad One</span><span className="mt-1 truncate text-xs text-muted-foreground">Scott workspace</span></span>
+          <span className="grid min-w-0 leading-tight"><span className="truncate text-sm font-semibold">Scott One</span><span className="mt-1 truncate text-xs text-muted-foreground">Scott workspace</span></span>
         </a>
       </SidebarMenuButton></SidebarMenuItem></SidebarMenu>
     </SidebarHeader>
@@ -119,7 +119,7 @@ export default function SquadShell({ identity, navItems = [], activePath = "/squ
       <SidebarInset className="squad-inset min-h-0 min-w-0 overflow-hidden">
         {sc1 && <Sc1Header identity={identity} root={sc1.root} title={sc1.title || current?.label || "Workspace"} showAdminTools={identity?.role === 0} onBack={sc1.onBack} onNavigate={onNavigate} onAccount={() => setAccountOpen(true)} />}
         <header className="squad-topbar">
-          <div className="flex min-w-0 items-center gap-3"><span className={rightMenu ? "hidden md:inline-flex" : "inline-flex"}><SidebarTrigger /></span><span className="h-5 w-px bg-border" aria-hidden="true" /><div className="min-w-0"><p className="squad-eyebrow">Squad One</p><p className="truncate text-sm font-semibold">{current?.label || "Workspace"}</p></div></div>
+          <div className="flex min-w-0 items-center gap-3"><span className={rightMenu ? "hidden md:inline-flex" : "inline-flex"}><SidebarTrigger /></span><span className="h-5 w-px bg-border" aria-hidden="true" /><div className="min-w-0"><p className="squad-eyebrow">Scott One</p><p className="truncate text-sm font-semibold">{current?.label || "Workspace"}</p></div></div>
           <div className="flex shrink-0 items-center gap-2">
             {rightMenu}<EnvironmentSwitcherPopover showAdminTools={identity?.role === 0} />
             {!sc1 && <Button variant="ghost" size="icon" onClick={toggleTheme} aria-label={dark ? "Use light appearance" : "Use dark appearance"}>{dark ? <Sun className="size-4" /> : <Moon className="size-4" />}</Button>}
