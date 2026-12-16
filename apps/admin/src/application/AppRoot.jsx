@@ -102,7 +102,7 @@ function ApplicationBoundary() {
         if (user.role === "sa_app") {
           const [identity, bootstrap] = await Promise.all([sdk.me(), sdk.bootstrap("web", "1.0.0")]);
           if (bootstrap.api_version !== 1 || bootstrap.update_required) throw new Error("A newer application version is required. Reload the page to update your workspace.");
-          if (identity.auth_id !== user.id || !Object.hasOwn(ROLE_NAMES, identity.role)) throw new Error("This account is not eligible for a Squad workspace.");
+          if (identity.auth_id !== user.id || !Object.hasOwn(ROLE_NAMES, identity.role)) throw new Error("This account is not eligible for a Scott One workspace.");
           next = { status: "squad", identity: { ...identity, role_name: ROLE_NAMES[identity.role] }, session };
         } else if (user.role === "authenticated") {
           const membership = await supabase.from("profiles").select("id,role").eq("id", user.id).maybeSingle();

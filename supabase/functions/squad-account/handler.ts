@@ -59,7 +59,7 @@ export function createHandler(deps:Dependencies){
     if(grant.id!==id||grant.bucket!=='squad-documents'||!/^g[0-9]+\/[a-f0-9-]{36}\/[a-f0-9-]{36}\/document\.pdf$/.test(grant.path)||!grant.path.includes('/'+id+'/'))throw new AccountError('MEDIA_UNAVAILABLE',503);
     const ttl=120,signed=await deps.signDocument(grant.path,ttl);
     if(!signed.startsWith('/object/sign/squad-documents/'+grant.path+'?')||signed.includes('\\'))throw new AccountError('MEDIA_UNAVAILABLE',503);
-    const url=new URL(deps.storageUrl+signed);url.searchParams.set('download','squad-'+id+'.pdf');
+    const url=new URL(deps.storageUrl+signed);url.searchParams.set('download','scott-one-'+id+'.pdf');
     return response({id:grant.id,url:url.href,expires_in:ttl,generation:grant.generation,bytes:grant.bytes,sha256:grant.sha256});
    }
    if(['register','confirm','recovery','users/invite'].includes(route)){

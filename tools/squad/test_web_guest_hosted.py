@@ -94,7 +94,7 @@ def run(execute=False,recover=False,flows=None):
      elif phase=='mail_proof':
       assert message['id']==f['id'];job=send_job(c,state,kind)
       message_id='<squad-'+f['id']+'@scottinternational.com>'
-      print(json.dumps({'proof_required':kind,'mailbox':f['email'],'message_id':message_id,'subject':'Your Squad One '+{'register':'registration','confirm':'email confirmation','recovery':'password recovery','invite':'account invitation'}[kind]+' code','job_id':job}),flush=True)
+      print(json.dumps({'proof_required':kind,'mailbox':f['email'],'message_id':message_id,'subject':'Your Scott One '+{'register':'registration','confirm':'email confirmation','recovery':'password recovery','invite':'account invitation'}[kind]+' code','job_id':job}),flush=True)
       code=getpass.getpass('Observed Mailinator code (hidden): ');assert len(code)==8 and code.isascii() and code.isdecimal()
       evidence['mail'][kind]={'job_id':job,'smtp_submitted_message_id':message_id,'observed_message_id':None,'provider_delivery':'done','inbox_proof':'Operator read the code from the unique fixture recipient and matching purpose in the actual inbox; successful completion independently binds it to the server flow. SMTP-submitted Message-ID is not claimed as an observed inbox header.','observed_at':datetime.datetime.now(datetime.timezone.utc).isoformat()};evidence_write(state,evidence)
       reply={'recipient':f['email'],'messageId':message_id,'code':code};code=None

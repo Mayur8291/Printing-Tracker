@@ -65,7 +65,7 @@ export function fcmPush(account:ServiceAccount|undefined,mode:'validate_only'|'d
   const tag='squad-'+message.generation+'-'+message.notificationId;
   try{
    const response=await request(`https://fcm.googleapis.com/v1/projects/${account.project_id}/messages:send`,{method:'POST',headers:{Authorization:`Bearer ${access}`,'Content-Type':'application/json'},signal:AbortSignal.timeout(8000),body:JSON.stringify({validate_only:deliveryMode==='validate_only',message:{token:device.token,
-    notification:{title:'Squad One',body:'New activity is available in your account.'},
+    notification:{title:'Scott One',body:'New activity is available in your account.'},
     data:{notification_id:message.notificationId,generation:message.generation,project_ref:projectRef,environment},
     android:{ttl:'300s',notification:{tag}},apns:{headers:{'apns-collapse-id':tag,'apns-expiration':String(Math.floor(Date.now()/1000)+300)}},webpush:{notification:{tag}}}})});
    const body=await response.json().catch(()=>({}));
