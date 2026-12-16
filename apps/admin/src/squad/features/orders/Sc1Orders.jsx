@@ -1,3 +1,4 @@
+import {markOrder, MatchDetails} from '../../orderMatch';
 import {countedOptions} from '../../components/FilterCounts';
 import { orderLabel } from '../../orderNumber.js';
 // Scott One presentation for order lists and detail. Data, filters and permissions stay with the callers.
@@ -13,7 +14,7 @@ const PAYMENT = ["Paid", "Unpaid", "Partially paid"];
 const tone = (status) => (status === "Completed" ? "success" : status === "Cancelled" ? "neutral" : "warning");
 
 /** Same facts as the parity card; money and assignment rows appear only when the server sent them. */
-export function Sc1OrderCard({ order, onOpen }) {
+export function Sc1OrderCard({ order, query, onOpen }) {
   const status = orderState(order);
   const facts = [
     ["Placed on", order.created_on ?? order.created_at ? date(order.created_on ?? order.created_at) : null],
@@ -26,13 +27,13 @@ export function Sc1OrderCard({ order, onOpen }) {
     <div className="sc1-order-top">
       <span className="sc1-order-symbol"><Icon name="orders" /></span>
       <div className="sc1-grow"><p className="sc1-caption">{ORDER_TYPES[order.type] ?? "Order"}{order.is_prime ? " · Priority" : ""}</p>
-        <h3><button type="button" className="sc1-order-open" onClick={onOpen}>Order {orderLabel(order)}</button></h3></div>
+        <h3><button type="button" className="sc1-order-open" onClick={onOpen}>Order {markOrder(orderLabel(order),query)}</button></h3></div>
       <Badge tone={tone(status)}>{status}</Badge>
     </div>
     {orderParties(order).map((party, index) => <div className="sc1-order-party" key={`${party.label}-${index}`}>
-      <span className="sc1-caption">{party.label}</span><strong>{party.name}</strong>{party.contact && <span className="sc1-caption">{party.contact}</span>}
+      <span className="sc1-caption">{party.label}</span><strong>{markOrder(party.name,query)}</strong>{party.contact && <span className="sc1-caption">{markOrder(party.contact,query)}</span>}
     </div>)}
-    <dl className="sc1-order-facts">{facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+    <MatchDetails order={order} query={query}/><dl className="sc1-order-facts">{facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
     <div className="sc1-order-footer">
       <div>{order.total_amount != null && <strong className="sc1-numeric">{money(order.total_amount)}</strong>}{payment && <p className="sc1-caption">{payment}</p>}</div>
       <span className="sc1-order-chevron" aria-hidden="true"><Icon name="chevron-right" size={20} /></span>
@@ -40,8 +41,8 @@ export function Sc1OrderCard({ order, onOpen }) {
   </Card>;
 }
 
-export function Sc1OrderList({ rows, onOpen }) {
-  return <Surface skin="commerce" className="sc1-order-list">{rows.map((order) => <Sc1OrderCard key={order.id} order={order} onOpen={() => onOpen(order)} />)}</Surface>;
+export function Sc1OrderList({ rows, query, onOpen }) {
+  return <Surface skin="commerce" className="sc1-order-list">{rows.map((order) => <Sc1OrderCard query={query} key={order.id} order={order} onOpen={() => onOpen(order)} />)}</Surface>;
 }
 
 /** Title, live search and the filter button in one block, as on the native Orders screen. */

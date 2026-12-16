@@ -1,4 +1,4 @@
-export const ORDER_SEARCH_PLACEHOLDER = 'Search order number, customer, dealer or distributor';
+export const ORDER_SEARCH_PLACEHOLDER = 'Search order number, customer, dealer or phone';
 const clean = value => typeof value === 'string' ? value.trim() : '';
 function party(label, id, name, company) {
   const contact = clean(name), business = clean(company);
