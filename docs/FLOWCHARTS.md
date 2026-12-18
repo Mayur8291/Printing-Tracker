@@ -422,6 +422,11 @@ flowchart LR
   Dates --> Sheet[Filtered log]
   Sheet --> Xlsx[Export filtered rows]
   Queue[Print Queue tab] --> List[Queue list]
+  Use --> Make[Make entry]
+  Make --> Check{Metres larger than pcs?}
+  Check -- No --> Save[Save entry]
+  Check -- Yes --> Warn[Show notice, button says Save anyway]
+  Warn --> Save
 ```
 
 ## Put a printing order on hold

@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-18 — Printing Utilization entry swap check
+
+- **Feature:** Make entry warns when printing mtrs is larger than pcs fused and asks **Save anyway**.
+- **Why:** A read-only check of production (153 entries) showed the screen matches the database. The totals are off because four entries have metres and pcs typed into each other's boxes (ids 18, 25, 48, 124). They add 6,680 metres, so total metres reads 18,575.1 instead of about 12,362. Pcs fused repeats because people enter rounded values (93 of 153 end in 50 or 00), which is not a bug.
+- **Files:** `apps/admin/src/CreatePrintingUtilizationModal.jsx`, `apps/admin/src/printingUtilizationUtils.js`.
+- **Data:** No production data was changed. Saved entries are immutable by design. The four swapped rows and a repeated pair (ids 3 and 4) still need a decision.
+- **Documentation updated:** CHANGELOG.md, FLOWS.md, FLOWCHARTS.md, DEBUGGING.md.
+
 ## 2026-11-29 — Reception coordinator is the sales persona
 
 - **Change:** The coordinator column is the sales coordinator (app role 1) on the matching app order, not a field from the Order API customer object.

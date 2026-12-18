@@ -1,5 +1,15 @@
 # Debugging
 
+## Printing Utilization numbers look repeated or wrong
+
+| | |
+|--|--|
+| **Symptom** | Pcs fused shows the same values again and again, and total metres looks too high. |
+| **Root cause** | Not the screen. It shows `printing_utilization_entries` as stored (checked on production: 153 rows, 18,575.1 m, 224,233 pcs, both match). Repeats are rounded manual entries (1,750 eight times, 950 seven times). The large total metres comes from entries with metres and pcs typed into each other's boxes. |
+| **Fix** | Make entry now warns and asks **Save anyway** when metres is larger than pcs. Existing bad rows are not edited because saved entries are immutable. |
+| **Investigation** | `select id, printing_metres, pcs_fused from printing_utilization_entries where pcs_fused / printing_metres < 1 order by id;` (swapped boxes). `select printing_metres, pcs_fused, count(*) from printing_utilization_entries group by 1,2 having count(*) > 1;` (repeated pairs). Production check on 2026-12-18 found ids 18, 25, 48, 124 swapped and ids 3 and 4 identical 31 seconds apart. |
+| **Verify** | Make entry with 100 metres and 20 pcs: a red notice appears and the button says Save anyway. 20 metres and 100 pcs saves normally. |
+
 ## Reception coordinator is blank
 
 | | |

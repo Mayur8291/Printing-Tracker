@@ -11,13 +11,14 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { createPrintingUtilizationEntry } from "./printingUtilizationUtils";
+import { createPrintingUtilizationEntry, printingUtilizationLooksSwapped } from "./printingUtilizationUtils";
 
 export default function CreatePrintingUtilizationModal({ open, onClose, sessionUserId, onCreated }) {
   const [printingMetres, setPrintingMetres] = useState("");
   const [pcsFused, setPcsFused] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const [swapWarning, setSwapWarning] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -25,11 +26,18 @@ export default function CreatePrintingUtilizationModal({ open, onClose, sessionU
     setPcsFused("");
     setSubmitting(false);
     setError("");
+    setSwapWarning(false);
   }, [open]);
 
   async function handleSubmit(e) {
     e.preventDefault();
     if (submitting) return;
+    if (!swapWarning && printingUtilizationLooksSwapped(printingMetres, pcsFused)) {
+      // Metres larger than pcs means the two boxes were probably swapped. Entries cannot be
+      // edited after saving, so ask once before saving.
+      setSwapWarning(true);
+      return;
+    }
     setSubmitting(true);
     setError("");
     try {
@@ -68,7 +76,10 @@ export default function CreatePrintingUtilizationModal({ open, onClose, sessionU
               min="0.01"
               step="any"
               value={printingMetres}
-              onChange={(e) => setPrintingMetres(e.target.value)}
+              onChange={(e) => {
+                setPrintingMetres(e.target.value);
+                setSwapWarning(false);
+              }}
               placeholder="e.g. 120"
               required
             />
@@ -81,18 +92,29 @@ export default function CreatePrintingUtilizationModal({ open, onClose, sessionU
               min="1"
               step="1"
               value={pcsFused}
-              onChange={(e) => setPcsFused(e.target.value)}
+              onChange={(e) => {
+                setPcsFused(e.target.value);
+                setSwapWarning(false);
+              }}
               placeholder="e.g. 48"
               required
             />
           </div>
+          {swapWarning ? (
+            <Alert variant="destructive">
+              <AlertDescription>
+                Printing mtrs ({printingMetres}) is larger than pcs fused ({pcsFused}). Check the two numbers are in
+                the right boxes. Entries cannot be edited after saving.
+              </AlertDescription>
+            </Alert>
+          ) : null}
           <p className="text-xs text-muted-foreground">Entries cannot be edited after saving.</p>
           <DialogFooter className="gap-2 sm:gap-0">
             <Button type="button" variant="destructive" onClick={onClose} disabled={submitting}>
               Cancel
             </Button>
             <Button type="submit" variant="success" disabled={submitting}>
-              {submitting ? "Saving…" : "Save"}
+              {submitting ? "Saving…" : swapWarning ? "Save anyway" : "Save"}
             </Button>
           </DialogFooter>
         </form>

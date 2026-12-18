@@ -464,6 +464,14 @@ See [DASHBOARD_ORDER_API.md](./DASHBOARD_ORDER_API.md).
 3. **Export:** Admin **Export** writes only the filtered rows to Excel. The file name includes the dates when a filter is set.
 4. **Failure:** A range with no rows shows "No utilization entries in this date range." Export stays disabled.
 
+### Printing Utilization make entry
+
+1. **Trigger:** Printing orders → **Printing Utilization** → **Make entry**. Needs the printing department edit permission or admin.
+2. **Fields:** **Printing mtrs** (greater than 0) and **Number of pcs fused** (whole number greater than 0). Both start empty each time the dialog opens.
+3. **Swap check:** If printing mtrs is larger than pcs fused, the dialog shows a red notice naming both numbers and the button reads **Save anyway**. Editing either number clears the notice. Real entries run about 1–80 pcs per metre, so metres above pcs usually means the two numbers were typed into each other's boxes.
+4. **Save:** Insert into `printing_utilization_entries` with `created_by` = the signed-in user. Saved rows cannot be edited, and no code path deletes them.
+5. **Failure:** A database error stays in the dialog. The list reloads through realtime after a save.
+
 ### Print cost calculator (DTF cost)
 
 1. **Trigger:** Printing orders tab → **Print cost calculator**, with **Inventory** and **Printing Utilization** on the same row (people who can open Print Queue). Inventory opens the printing-department stock view. Printing Utilization opens the utilization sheet. **Print Queue** still opens the queue list. The old Queue / Inventory / Printing Utilization pill under the queue is hidden while those buttons are on the row.
