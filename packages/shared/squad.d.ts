@@ -60,6 +60,12 @@ export interface PeopleFilters {
   coordinator_id?:EntityId;dealer_id?:EntityId;zone_id?:EntityId;price_type_id?:EntityId;registered_by?:Array<0|1|2|3>;
   factory_id?:EntityId;manager_id?:EntityId;parent_tailor_id?:EntityId;
 }
+export type CoordinatorCustomerFilters = Omit<PeopleFilters, 'role'|'coordinator_id'|'factory_id'|'manager_id'|'parent_tailor_id'> & {
+  assignment?:'mine'|'all';customer_type?:'all'|'regular'|'end';
+};
+export interface CoordinatorCustomer extends Person {
+  assignment:'mine'|'other'|'unassigned';price_type:string|null;
+}
 export interface Reassignment {people:Array<SavedEntity & {previous_coordinator_id:EntityId|null;coordinator_id:EntityId}>;updated_pending_orders:number;completed_history_preserved:true}
 export type PaymentInstructions = {project_ref:string;auth_id:string;actor_id:EntityId;generation:string;order_id:EntityId} & ({state:'unavailable'}|{state:'available';revision:string;release_sha256:string;account_name:string;bank_name:string;account_number:string;ifsc:string;qr:null|{content_type:'image/png';base64:string;sha256:string;width:number;height:number}});
 export interface CoordinatorRequest extends SavedEntity {customer_id:EntityId;requested_coordinator_id:EntityId;state:'pending'|'approved'|'rejected'}
@@ -368,6 +374,13 @@ export function createSquadClient(supabase: RpcTransport): Readonly<{
   job(id:string):Promise<BackgroundJob & {recent_attempts:JobAttempt[]}>;
   retryJob(id:string,reason:string,command:Command):Promise<BackgroundJob>;
   audit(filters?:{kind?:string;entityId?:EntityId},page?:PageRequest):Promise<Page<AuditEntry>>;
+  discoverLogin(email:string,surface:'native'|'web'):Promise<{next:'sign_in'|'not_found'|'code_only'|'get_help'|'staff'}>;
+  requestLoginCode(email:string,requestId:string):Promise<{accepted:true;retry_after:number}>;
+  verifyLoginCode(email:string,code:string):Promise<void>;
+  verifyLoginLink(ticket:string):Promise<void>;
+  completeResetLink(ticket:string,password:string,requestId:string):Promise<{completed:true}>;
+  sendCustomerAccessEmail(customerId:string,purpose:'login'|'reset',requestId:string):Promise<AccessEmailReceipt>;
+  customerAccessEmailStatus(receiptId:string):Promise<AccessEmailReceipt>;
   discoverAccount(email:string):Promise<{next:'sign_in'|'register'}>;
   requestRegistration(email:string,profile:RegistrationProfile,requestId:string):Promise<AccountProofRequest>;
   completeRegistration(proof:AccountProof):Promise<AccountProofResult>;
@@ -432,6 +445,8 @@ export function createSquadClient(supabase: RpcTransport): Readonly<{
   mediaManifest(references:MediaReferenceInput[]):ReturnType<ReturnType<typeof createSquadClient>['mediaGrants']>;
   mediaGrants(references:Array<Pick<MediaReference,'resource'|'record_id'|'field'|'pointer'|'variant'>>,options?:{download?:boolean}):Promise<{references:Array<Omit<MediaReference,'status'> & {status:MediaReference['status']|'unavailable'|'external_unavailable';url?:string;expires_in?:number;bytes?:string;content_type?:string;sha256?:string;version?:string;original_filename?:string|null}>;generation:string;as_of:string}>;
   saveProfile(fields: ProfileFields,command: Command): Promise<Me>;
+  coordinatorCustomers(filters?:CoordinatorCustomerFilters,page?:PageRequest):Promise<Page<CoordinatorCustomer>>;
+  filterCounts(queries:readonly {key:string;source:string;args:object}[]):Promise<Record<string,string>>;
   people(filters?:PeopleFilters,page?:PageRequest):Promise<Page<Person>>;
   person(id: EntityId): Promise<PersonDetail>;
   savePerson(id:EntityId|null,role:Persona,fields:PersonFields,command:Command|CreateCommand):Promise<PersonSaved>;
@@ -562,6 +577,7 @@ export interface InboxNotification {id:EntityId;title:string;body:string;topic:s
 export type DocumentKind='catalogue'|'delivery_challan'|'tailor_weekly';
 export type DocumentState='queued'|'rendering'|'ready'|'failed'|'expired'|'legacy_pending';
 export interface CatalogueDocumentRequest {
+ grid_columns?:2|3|4;
  selection?:{category_ids?:EntityId[];brand_ids?:EntityId[];class_ids?:EntityId[];exclude_category_ids?:EntityId[];exclude_brand_ids?:EntityId[];exclude_class_ids?:EntityId[];parent_category?:string};
  markup?:Markup;company_name?:string;company_desc?:string;display_stock?:boolean;bank_details?:boolean;full_name?:string;account_no?:string;ifsc?:string;
  display_address?:boolean;building_name?:string;area?:string;remarks?:string;terms?:string;terms_reference?:MediaReferenceInput;delivery?:'download'|'email';
@@ -593,3 +609,5 @@ export type CustomPriceScenario = {quantity:number;sample?:boolean} & ({configur
 export interface CustomPricePreviewRequest {customer_id?:EntityId;scenarios:CustomPriceScenario[];include_volume?:boolean}
 export interface CustomVolumePrice {quantity:number;unit_price:string;branding_unit_price:string;sample_rate_applied:boolean;rate_available:boolean;subtotal:string;branding_total:string;total:string}
 export interface CustomPricePreview {purpose:'custom_price_preview';currency:'INR';tax_included:false;context:QuoteCalculation['context'];pricing_version:string;scenarios:{index:number;selection:CustomPriceScenario;prices:CustomVolumePrice[];preset_version:string|null;preset_reuse_fingerprint:string|null}[]}
+
+export interface AccessEmailReceipt {receipt_id:string;state:'queued'|'accepted'|'failed'|'unavailable'|'limited';retry_after?:number}

@@ -1,0 +1,311 @@
+diff --git a/apps/mobile/src/features/cart/CartCatalogueHost.tsx b/apps/mobile/src/features/cart/CartCatalogueHost.tsx
+--- a/apps/mobile/src/features/cart/CartCatalogueHost.tsx
++++ b/apps/mobile/src/features/cart/CartCatalogueHost.tsx
+@@ -269,3 +269,3 @@
+  if(searchActive&&searchOpening&&!productContent)productContent=<ScrollView contentContainerStyle={{padding:18}}><ProductDetailSkeleton/></ScrollView>;
+- const sheet=productContent?<Sheet visible expandable title="Product details" onClose={stage==='quantities'?leaveQuantity:back}>{productContent}</Sheet>:null;
++ const sheet=productContent?<Sheet visible expandable compact title="Product details" onClose={stage==='quantities'?leaveQuantity:back}>{productContent}</Sheet>:null;
+  if(searchActive){const allowed=()=>searchRef.current===searchIdentity&&verified();const routeAllowed=()=>allowed()&&!searchNavigating.current&&!c.detailId;return <><View style={{flex:1}}><GroupedSearchHost onOpening={cancel=>setSearchOpening(cancel?{cancel}:null)} enabled client={sdk} scope={cartDraftScopeKey(scope)} actorId={scope.userId} customerId={coordinatorBrowse ? scope.customerId : undefined} generation={scope.generation} verificationEpoch={verificationEpoch} isCurrent={allowed} selectionMode={categoryShare.choices.length>0} onBack={back} onDenied={onDenied} onDestination={value=>{if(routeAllowed()){quantityNameProof.current=null;if(c.openSearchDestination(value)){categoryRouteRef.current=null;setCategoryRoute(null);categoryBookmark.current=null;if(viewBookmark&&bookmarkCurrent?.()){viewBookmark.categoryRouteId=null;viewBookmark.categoryPosition=null;viewBookmark.categoryDestination=undefined;viewBookmark.categoryOrigin=undefined}if(presentation==='home')setHomeResults(true);closeSearch(false)}}}} onProduct={value=>{if(routeAllowed()){quantityNameProof.current=null;searchNavigating.current=true;if(!c.openSearchDestination(value))searchNavigating.current=false}}} shareSelection={shareReviewEnabled&&groupedSearchShare?{selectedIds:groupedSearchShare.selectedIds,isCurrent:()=>(shareCapability.current.enabled&&shareCapability.current.version===shareCapabilityVersion)&&routeAllowed()&&groupedSearchShare.isCurrent(),onToggle:choice=>{if((shareCapability.current.enabled&&shareCapability.current.version===shareCapabilityVersion)&&routeAllowed()&&groupedSearchShare.isCurrent())groupedSearchShare.onToggle(choice)}}:undefined}/>{selectionBar}</View><SelectionAccess hidden={categoryShare.choices.length>0} sdk={sdk} current={verified} customerId={scope.customerId} reserveTrailing={reserveCartTrailing} cart={cart.state.cart} disabled={!cart.canSelect} onPress={()=>onOpenCart?onOpenCart():cart.setStage('cart')}/>{sheet}</>}
+diff --git a/apps/mobile/src/features/cart/RmpQuantityScreen.tsx b/apps/mobile/src/features/cart/RmpQuantityScreen.tsx
+--- a/apps/mobile/src/features/cart/RmpQuantityScreen.tsx
++++ b/apps/mobile/src/features/cart/RmpQuantityScreen.tsx
+@@ -1 +1,2 @@
++import {largeProductWindow} from '../../ui/product-detail-layout';
+ import {useSplitStock} from '../catalogue/StockAudience';
+@@ -71,7 +72,9 @@
+   const cannotAdd = !canSelect || busy || sizesUnavailable || selectedCount < 1 || Object.keys(quantityErrors).length > 0 || !!error;
+-  const header = <View style={styles.header}>
+-    <ReadyMadeDetail onShareImage={onShareImage} overviewOnly product={product} variants={variants} onBack={onBack} onNextPage={onNextPage} onRetry={onRetry}/>
+-    {verifiedNames&&validName(verifiedNames.brandName)&&validName(verifiedNames.categoryName)&&variants.items.some(item=>item.brand_id===verifiedNames.brandId&&item.category_id===verifiedNames.categoryId)?<Text style={styles.caption}>{`${verifiedNames.brandName} · ${verifiedNames.categoryName}`}</Text>:null}
+-    {onBrandingsChange&&(canSelect||brandings.length>0)?<RmpBrandingEditor reviewRef={reviewBranding} target={{kind:'line',key:lineKey??product.id,productId:product.id}} productName={product.name} value={brandings} onChange={onBrandingsChange} disabled={busy||!canSelect}/>:null}
+-    <ProductFacts product={product} purchaseLayout/>
++  const compact = largeProductWindow(width);
++  const header = <View style={[styles.header,compact && {gap:6}]}>
++    <ReadyMadeDetail onShareImage={onShareImage} overviewOnly product={product} variants={variants} onBack={onBack} onNextPage={onNextPage} onRetry={onRetry}>
++      {verifiedNames&&validName(verifiedNames.brandName)&&validName(verifiedNames.categoryName)&&variants.items.some(item=>item.brand_id===verifiedNames.brandId&&item.category_id===verifiedNames.categoryId)?<Text style={styles.caption}>{`${verifiedNames.brandName} · ${verifiedNames.categoryName}`}</Text>:null}
++      {onBrandingsChange&&(canSelect||brandings.length>0)?<RmpBrandingEditor reviewRef={reviewBranding} target={{kind:'line',key:lineKey??product.id,productId:product.id}} productName={product.name} value={brandings} onChange={onBrandingsChange} disabled={busy||!canSelect}/>:null}
++      <ProductFacts product={product} purchaseLayout/>
++    </ReadyMadeDetail>
+     {refreshingSizes ? <Text accessibilityLiveRegion="polite" style={styles.note}>Refreshing sizes. Your quantities are kept; prices and availability can change.</Text> : null}
+@@ -79,3 +82,3 @@
+     {!canSelect ? <Text style={styles.note}>This account can browse products, but ordering is not currently available.</Text> : null}
+-    <View style={styles.tableHeading}><Text accessibilityRole="header" style={styles.section}>Select quantity</Text><View style={styles.columnHeadings}>
++    <View style={[styles.tableHeading,compact&&{paddingTop:0,paddingBottom:5,gap:5}]}><Text accessibilityRole="header" style={styles.section}>Select quantity</Text><View style={styles.columnHeadings}>
+       {stackedQuantity?null:<Text style={[styles.columnLabel,{flex:1,textAlign:'left'}]}>Size</Text>}
+@@ -88,3 +91,3 @@
+   const footer = <View style={styles.footer}>
+-    {stockTotals&&Number.isSafeInteger(stockTotals.one+stockTotals.three)?<View style={styles.stockTotals}><Text style={[styles.caption,{flex:1}]}>Total stock</Text>
++    {stockTotals&&Number.isSafeInteger(stockTotals.one+stockTotals.three)?<View style={[styles.stockTotals,compact&&{paddingVertical:9}]}><Text style={[styles.caption,{flex:1}]}>Total stock</Text>
+       {split?<StockPair variant={inlineDays?'inline':'row'} one={stockTotals.one} three={stockTotals.three}/>:<Text style={[styles.stockNumber,styles.stockCell]}>{stockTotals.one+stockTotals.three}</Text>}</View>:null}
+@@ -108,3 +111,3 @@
+       const hint = [quantityErrors[item.id], !item.price ? 'Quantity entry is unavailable because the price is unavailable.' : null].filter(Boolean).join(' ') || undefined;
+-      return <View style={[styles.variant,Number(quantities[item.id])>0&&{backgroundColor:'#F0F2EC'}]}>
++      return <View style={[styles.variant,compact&&{paddingVertical:7},Number(quantities[item.id])>0&&{backgroundColor:'#F0F2EC'}]}>
+       <View onLayout={event => { const measured = event.nativeEvent.layout.width; if (layoutBasis.current !== basis || !Number.isFinite(measured) || measured <= 0) return; setRowMeasurement(previous => previous?.basis === basis && previous.width === measured ? previous : { basis, width: measured }); }} style={[styles.variantRow, stackedQuantity && styles.variantRowStacked]}>
+diff --git a/apps/mobile/src/features/cart/RmpQuantityScreen.accessibility.opt-in.mjs b/apps/mobile/src/features/cart/RmpQuantityScreen.accessibility.opt-in.mjs
+--- a/apps/mobile/src/features/cart/RmpQuantityScreen.accessibility.opt-in.mjs
++++ b/apps/mobile/src/features/cart/RmpQuantityScreen.accessibility.opt-in.mjs
+@@ -6,3 +6,3 @@
+ const reactUrl=pathToFileURL(require.resolve('react')).href,jsxUrl=pathToFileURL(require.resolve('react/jsx-runtime')).href,mock=s=>'data:text/javascript,'+encodeURIComponent(s);
+-const mocks={'./PurchaseChrome':mock(`import React from ${JSON.stringify(reactUrl)};export const purchase={ink:'#181A1B',paper:'#fff',line:'#ddd',canvas:'#eee'};export const PurchaseFooter=p=>React.createElement('view',null,p.children);export const PurchaseAction=p=>React.createElement('pressable',{...p,accessibilityLabel:p.accessibilityLabel,accessibilityState:{disabled:p.disabled,busy:p.loading}},React.createElement('text',null,p.label));`),'../../ui/SheetFooter':mock(`import React from ${JSON.stringify(reactUrl)};export const SheetFooterContext=React.createContext(null);export const SheetFooter=p=>p.children;`),'../../ui/KeyboardScroll':mock(`import React from ${JSON.stringify(reactUrl)};export function FlatList(p){return React.createElement('list',null,p.ListHeaderComponent,...p.data.map((item,index)=>React.createElement(React.Fragment,{key:item.id},p.renderItem({item,index}))),p.ListFooterComponent)}`),'../../ui/useFocusChrome':mock('export const useFocusChrome=()=>{}'),'../../ui/FocusChrome':mock('export const useFocusChrome=()=>{}'),'./RmpBrandingEditor':mock("export const RmpBrandingEditor=()=>null"),'../catalogue/ProductFacts':mock("export const ProductFacts=()=>null"),'../../ui/Shimmer':mock("export const Shimmer='shimmer'"),'../catalogue/ReadyMadeDetail':mock("export const ReadyMadeDetail=()=>null"),'../../ui/Sheet':mock("export const Sheet=p=>p.children"),'react-native':mock(`import React from ${JSON.stringify(reactUrl)};export const ActivityIndicator='activity',KeyboardAvoidingView='keyboard',Pressable='pressable',Text='text',TextInput='input',View='view';export const useWindowDimensions=()=>globalThis.quantityDimensions||{width:390,fontScale:1};export const Platform={OS:'ios'},StyleSheet={create:x=>x};export function FlatList(p){return React.createElement('list',null,p.ListHeaderComponent,...p.data.map((item,index)=>React.createElement(React.Fragment,{key:item.id},p.renderItem({item,index}))),p.ListFooterComponent)}`),'../../ui':mock("export const color={surface:'#eee',muted:'#555'},radius={},spacing={}")};
++const mocks={'./PurchaseChrome':mock(`import React from ${JSON.stringify(reactUrl)};export const purchase={ink:'#181A1B',paper:'#fff',line:'#ddd',canvas:'#eee'};export const PurchaseFooter=p=>React.createElement('view',null,p.children);export const PurchaseAction=p=>React.createElement('pressable',{...p,accessibilityLabel:p.accessibilityLabel,accessibilityState:{disabled:p.disabled,busy:p.loading}},React.createElement('text',null,p.label));`),'../../ui/SheetFooter':mock(`import React from ${JSON.stringify(reactUrl)};export const SheetFooterContext=React.createContext(null);export const SheetFooter=p=>p.children;`),'../../ui/KeyboardScroll':mock(`import React from ${JSON.stringify(reactUrl)};export function FlatList(p){return React.createElement('list',null,p.ListHeaderComponent,...p.data.map((item,index)=>React.createElement(React.Fragment,{key:item.id},p.renderItem({item,index}))),p.ListFooterComponent)}`),'../../ui/useFocusChrome':mock('export const useFocusChrome=()=>{}'),'../../ui/FocusChrome':mock('export const useFocusChrome=()=>{}'),'./RmpBrandingEditor':mock("export const RmpBrandingEditor=()=>null"),'../catalogue/ProductFacts':mock("export const ProductFacts=()=>null"),'../../ui/Shimmer':mock("export const Shimmer='shimmer'"),'../catalogue/ReadyMadeDetail':mock("export const ReadyMadeDetail=p=>p.children"),'../../ui/Sheet':mock("export const Sheet=p=>p.children"),'react-native':mock(`import React from ${JSON.stringify(reactUrl)};export const ActivityIndicator='activity',KeyboardAvoidingView='keyboard',Pressable='pressable',Text='text',TextInput='input',View='view';export const useWindowDimensions=()=>globalThis.quantityDimensions||{width:390,fontScale:1};export const Platform={OS:'ios'},StyleSheet={create:x=>x};export function FlatList(p){return React.createElement('list',null,p.ListHeaderComponent,...p.data.map((item,index)=>React.createElement(React.Fragment,{key:item.id},p.renderItem({item,index}))),p.ListFooterComponent)}`),'../../ui':mock("export const color={surface:'#eee',muted:'#555'},radius={},spacing={}")};
+ registerHooks({resolve(spec,ctx,next){if(spec==='react')return {url:reactUrl,shortCircuit:true};if(spec==='react/jsx-runtime')return {url:jsxUrl,shortCircuit:true};if(ctx.parentURL?.endsWith('/RmpQuantityScreen.tsx')&&mocks[spec])return {url:mocks[spec],shortCircuit:true};return next(spec,ctx)},load(url,ctx,next){if(url.endsWith('/RmpQuantityScreen.tsx'))return {format:'module',source:ts.transpileModule(readFileSync(new URL(url),'utf8'),{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.ESNext}}).outputText,shortCircuit:true};return next(url,ctx)}});
+diff --git a/apps/mobile/src/features/catalogue/ReadyMadeDetail.tsx b/apps/mobile/src/features/catalogue/ReadyMadeDetail.tsx
+--- a/apps/mobile/src/features/catalogue/ReadyMadeDetail.tsx
++++ b/apps/mobile/src/features/catalogue/ReadyMadeDetail.tsx
+@@ -1 +1,2 @@
++import {productLayout} from '../../ui/product-detail-layout';
+ import {useSplitStock} from './StockAudience';
+@@ -24,2 +25,3 @@
+   overviewOnly?: boolean;
++  children?: React.ReactNode;
+   onChooseOrderingAccount?: () => void;
+@@ -34,3 +36,3 @@
+ /** Read-only product and SKU data. Quote and quantity actions are separate guarded workflows. */
+-export function ReadyMadeDetail({ onChooseOrderingAccount,onShareImage,product, variants, onBack, onNextPage, onRetry,overviewOnly=false,embedded=false }: Props) {
++export function ReadyMadeDetail({ children,onChooseOrderingAccount,onShareImage,product, variants, onBack, onNextPage, onRetry,overviewOnly=false,embedded=false }: Props) {
+   useFocusChrome(!overviewOnly&&!embedded);
+@@ -53,25 +55,41 @@
+   const collapsed=collapsedKey===galleryKey;
+-  const { width } = useWindowDimensions();
+-  const [measuredWidth,setMeasuredWidth]=useState(0);
+-  const imageWidth = Math.min(420, Math.max(1, measuredWidth || width - 2 * spacing.lg));
+-  const header = <View onLayout={event=>{const w=event.nativeEvent.layout.width;if(w>0&&Number.isFinite(w))setMeasuredWidth(w)}} style={styles.header}>
+-    <View style={{position:'relative'}}>
+-    {images && references.length ? <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false} onMomentumScrollEnd={event=>setPageState({key:galleryKey,page:Math.round(event.nativeEvent.contentOffset.x / imageWidth)})} contentContainerStyle={styles.images}>
+-      {references.map((ref, index) => <View key={referenceKey(ref)} style={{width:imageWidth,height:overviewOnly?240:imageWidth}}>{Math.abs(index-page)<=1?<ScopedImage {...images} reference={{...ref,variant:'detail'}}
+-        label={`${product.name}, image ${index + 1} of ${references.length}`} onOpen={() => openImage(index)} openLabel={`View ${product.name}, image ${index + 1} of ${references.length}`} style={[styles.image, { width: imageWidth },overviewOnly&&{height:240,aspectRatio:undefined}]} />:<Shimmer active={false} style={{width:imageWidth,height:overviewOnly?240:imageWidth}}/>}</View>)}
+-    </ScrollView> : <View style={[styles.noImage, { width: imageWidth,height:overviewOnly?240:160 }]}><Text style={styles.muted}>Product image unavailable</Text></View>}
+-    {!collapsed&&!overviewOnly&&!embedded?<View style={{position:'absolute',left:0,top:0,backgroundColor:color.white}}><BackButton title="Back to products" onPress={onBack}/></View>:null}</View>
+-    {references.length > 1 ? <View accessibilityLabel={`Image ${Math.min(page+1,references.length)} of ${references.length}`} style={{flexDirection:'row',justifyContent:'center',gap:6}}>{references.map((ref,index)=><View key={referenceKey(ref)} style={{width:6,height:6,borderRadius:3,backgroundColor:index===page?color.primary:color.border}}/>)}</View> : null}
+-    <View style={{flexDirection:'row',alignItems:'center',gap:12}}><Text accessibilityRole="header" style={[styles.title,{flex:1},overviewOnly&&{fontSize:24,letterSpacing:-0.6,lineHeight:30}]}>{product.name}</Text><CatalogueDownloadEntry iconOnly productId={product.id}/>{onShareImage?<Pressable accessibilityRole="button" accessibilityLabel="Share product" onPress={()=>onShareImage()} style={{width:44,height:44,alignItems:'center',justifyContent:'center'}}><Icon name="share" size={21} tint={color.text}/></Pressable>:null}</View>{!overviewOnly&&onChooseOrderingAccount?<Pressable accessibilityRole="button"
+-      accessibilityLabel="Choose an ordering account for branding and quantities"
+-      onPress={onChooseOrderingAccount} style={({pressed})=>[styles.chooseBuyer,pressed&&{opacity:0.7}]}>
+-      <Icon name="customers" size={21} tint={color.text}/>
+-      <View style={{flex:1,gap:4}}>
+-        <Text style={styles.buyerTitle}>Choose an ordering account</Text>
+-        <Text style={styles.caption}>Select a buyer to add branding and enter quantities.</Text>
++  const { width, height = 800, fontScale = 1 } = useWindowDimensions();
++  const [measurement,setMeasurement]=useState<{windowWidth:number;contentWidth:number}>();
++  const contentWidth = measurement?.windowWidth === width ? measurement.contentWidth
++    : Math.max(1, width - 2 * (overviewOnly ? 18 : spacing.lg));
++  const {compact,beside,imageWidth,imageHeight} = productLayout(width,height,contentWidth,fontScale,overviewOnly);
++  const pager = useRef<ScrollView>(null);
++  const mediaHeight = images && references.length ? imageHeight : compact ? 96 : overviewOnly ? 240 : 160;
++  const header = <View onLayout={event=>{
++    const w=event.nativeEvent.layout.width;
++    if(w>0&&Number.isFinite(w))setMeasurement(previous=>previous?.windowWidth===width&&previous.contentWidth===w
++      ? previous : {windowWidth:width,contentWidth:w});
++  }} style={[styles.header,compact&&styles.tight]}>
++    <View style={[styles.header,compact&&styles.tight,beside&&styles.beside]}>
++      <View style={[styles.header,compact&&styles.tight,beside&&{width:imageWidth}]}>
++        <View style={{height:mediaHeight}}>
++          {images && references.length ? <ScrollView key={galleryKey} horizontal pagingEnabled ref={pager}
++            onLayout={()=>pager.current?.scrollTo({x:page*imageWidth,animated:false})} showsHorizontalScrollIndicator={false} onMomentumScrollEnd={event=>setPageState({key:galleryKey,page:Math.max(0,Math.min(references.length-1,Math.round(event.nativeEvent.contentOffset.x / imageWidth)))})} contentContainerStyle={styles.images}>
++            {references.map((ref, index) => <View key={referenceKey(ref)} style={{width:imageWidth,height:imageHeight}}>{Math.abs(index-page)<=1?<ScopedImage {...images} reference={{...ref,variant:'detail'}}
++              label={`${product.name}, image ${index + 1} of ${references.length}`} onOpen={() => openImage(index)} openLabel={`View ${product.name}, image ${index + 1} of ${references.length}`} style={[styles.image, {width:imageWidth,height:imageHeight}]} />:<Shimmer active={false} style={{width:imageWidth,height:imageHeight}}/>}</View>)}
++          </ScrollView> : <View style={[styles.noImage, { height:mediaHeight }]}><Text style={styles.muted}>Product image unavailable</Text></View>}
++          {!collapsed&&!overviewOnly&&!embedded?<View style={{position:'absolute',left:0,top:0,backgroundColor:color.white}}><BackButton title="Back to products" onPress={onBack}/></View>:null}
++        </View>
++        {references.length > 1 ? <View accessibilityLabel={`Image ${Math.min(page+1,references.length)} of ${references.length}`} style={{flexDirection:'row',justifyContent:'center',gap:6}}>{references.map((ref,index)=><View key={referenceKey(ref)} style={{width:6,height:6,borderRadius:3,backgroundColor:index===page?color.primary:color.border}}/>)}</View> : null}
+       </View>
+-      <Icon name="chevron-right" size={18} tint={color.muted}/>
+-    </Pressable>:null}
+-    {overviewOnly?null:<ProductFacts product={product} detail/>}
+-    {!overviewOnly?<Text accessibilityRole="header" style={styles.section}>Sizes and stock</Text>:null}
++      <View style={[styles.header,overviewOnly&&{gap:10},compact&&styles.tight,beside&&styles.summary]}>
++        <View style={{flexDirection:'row',alignItems:'center',gap:12}}><Text accessibilityRole="header" style={[styles.title,{flex:1},overviewOnly&&{fontSize:24,letterSpacing:-0.6,lineHeight:30}]}>{product.name}</Text><CatalogueDownloadEntry iconOnly productId={product.id}/>{onShareImage?<Pressable accessibilityRole="button" accessibilityLabel="Share product" onPress={()=>onShareImage()} style={{width:44,height:44,alignItems:'center',justifyContent:'center'}}><Icon name="share" size={21} tint={color.text}/></Pressable>:null}</View>{!overviewOnly&&onChooseOrderingAccount?<Pressable accessibilityRole="button"
++          accessibilityLabel="Choose an ordering account for branding and quantities"
++          onPress={onChooseOrderingAccount} style={({pressed})=>[styles.chooseBuyer,pressed&&{opacity:0.7}]}>
++          <Icon name="customers" size={21} tint={color.text}/>
++          <View style={{flex:1,gap:4}}>
++            <Text style={styles.buyerTitle}>Choose an ordering account</Text>
++            <Text style={styles.caption}>Select a buyer to add branding and enter quantities.</Text>
++          </View>
++          <Icon name="chevron-right" size={18} tint={color.muted}/>
++        </Pressable>:null}
++        {overviewOnly ? children : <ProductFacts product={product} detail/>}
++      </View>
++    </View>
++    {!overviewOnly?<Text accessibilityRole="header" style={[styles.section,compact&&{marginTop:4}]}>Sizes and stock</Text>:null}
+     {!overviewOnly?<Text style={styles.caption}>Stock may change before ordering.</Text>:null}
+@@ -85,4 +103,4 @@
+   </View>;
+-  return <>{overviewOnly?header:<>{collapsed&&!embedded?<View style={{flexDirection:'row',alignItems:'center',gap:12,paddingHorizontal:16,paddingVertical:8,backgroundColor:color.white}}><BackButton title="Back to products" onPress={onBack}/><Text accessibilityRole="header" style={{flex:1,fontSize:16,fontWeight:'700',color:color.text}}>{product.name}</Text></View>:null}<FlatList onScroll={event=>{const y=event.nativeEvent.contentOffset.y;const next=y>(references.length?imageWidth:160)-48?galleryKey:null;setCollapsedKey(old=>old===next?old:next)}} scrollEventThrottle={100} style={styles.screen} contentContainerStyle={styles.content} data={variants.items} keyExtractor={item => item.id}
+-    ListHeaderComponent={header} ListEmptyComponent={empty} ListFooterComponent={footer} renderItem={({ item }) => <Variant variant={item} />} /></>}
++  return <>{overviewOnly?header:<>{collapsed&&!embedded?<View style={{flexDirection:'row',alignItems:'center',gap:12,paddingHorizontal:16,paddingVertical:8,backgroundColor:color.white}}><BackButton title="Back to products" onPress={onBack}/><Text accessibilityRole="header" style={{flex:1,fontSize:16,fontWeight:'700',color:color.text}}>{product.name}</Text></View>:null}<FlatList onScroll={event=>{const y=event.nativeEvent.contentOffset.y;const next=y>mediaHeight-48?galleryKey:null;setCollapsedKey(old=>old===next?old:next)}} scrollEventThrottle={100} style={styles.screen} contentContainerStyle={styles.content} data={variants.items} keyExtractor={item => item.id}
++    ListHeaderComponent={header} ListEmptyComponent={empty} ListFooterComponent={footer} renderItem={({ item }) => <Variant variant={item} compact={compact} inline={compact&&fontScale<=1.15} />} /></>}
+     {galleryOpen && images && gallery ? <Modal visible onRequestClose={() => setGallery(null)} animationType="slide"><SafeAreaProvider><SafeAreaView edges={['top','bottom','left','right']} style={styles.viewer}>
+@@ -93,9 +111,14 @@
+ }
+-function Variant({ variant }: { variant: ReadyMadeVariant }) {
++function Variant({ variant, compact, inline }: { variant: ReadyMadeVariant; compact:boolean; inline:boolean }) {
+   const display = variantDisplay(variant),split=useSplitStock();
+-  return <View style={styles.variant}>
+-    <View style={styles.variantHeading}><Text style={styles.variantTitle}>{display.size}</Text>{variant.price ? <Text style={styles.price}>{rupees(variant.price.unit_price) ?? 'Price unavailable'}</Text> : <Text style={styles.muted}>Price unavailable</Text>}</View>
+-    {display.name ? <Text style={styles.sku} numberOfLines={1} ellipsizeMode="tail" accessibilityLabel={display.name}>{display.name}</Text> : null}
+-    {variant.availability?.status!=='ready'?<Text style={styles.muted}>{display.status}</Text>:null}
+-    {display.hasBuckets ? split
++  const sideStock = inline && split && display.hasBuckets;
++  return <View style={[styles.variant,compact&&styles.compactVariant,sideStock&&styles.inlineVariant]}>
++    <View style={[{gap:spacing.sm},sideStock&&{flex:1,minWidth:0}]}>
++      <View style={styles.variantHeading}><Text style={styles.variantTitle}>{display.size}</Text>{variant.price ? <Text style={styles.price}>{rupees(variant.price.unit_price) ?? 'Price unavailable'}</Text> : <Text style={styles.muted}>Price unavailable</Text>}</View>
++      {display.name ? <Text style={styles.sku} numberOfLines={1} ellipsizeMode="tail" accessibilityLabel={display.name}>{display.name}</Text> : null}
++      {variant.availability?.status!=='ready'?<Text style={styles.muted}>{display.status}</Text>:null}
++    </View>
++    {display.hasBuckets ? sideStock
++      ? <View style={{width:148}}><StockPair one={display.one} three={display.three}/></View>
++      : split
+       ? <StockPair one={display.one} three={display.three} variant="summary"/>
+@@ -106,2 +129,7 @@
+ const styles = StyleSheet.create({
++  tight:{gap:6},
++  beside:{flexDirection:'row',alignItems:'center',gap:20},
++  summary:{flex:1,minWidth:0},
++  compactVariant:{marginTop:8,padding:10},
++  inlineVariant:{flexDirection:'row',alignItems:'center',gap:12},
+   sku:{color:color.muted,fontSize:11,lineHeight:14},
+@@ -112,7 +140,7 @@
+   back: { minHeight: 48, justifyContent: 'center', alignSelf: 'flex-start' }, link: { color: color.primary, fontSize: 16, fontWeight: '600' },
+-  title: { color: color.text, fontSize: 24, fontWeight: '700' }, images: { gap: 0 }, image: { aspectRatio: 1, backgroundColor: color.surface, borderRadius: 22 },
+-  noImage: { minHeight: 160, borderRadius: radius.card, backgroundColor: color.surface, alignItems: 'center', justifyContent: 'center' },
++  title: { color: color.text, fontSize: 24, fontWeight: '700' }, images: { gap: 0 }, image: { backgroundColor: color.surface, borderRadius: 22 },
++  noImage: { borderRadius: radius.card, backgroundColor: color.surface, alignItems: 'center', justifyContent: 'center' },
+   section: { color: color.text, fontSize: 18, fontWeight: '700', marginTop: spacing.lg }, caption: { color: color.muted, fontSize: 14, lineHeight: 20 },
+   state: { alignItems: 'center', gap: spacing.sm, padding: spacing.lg }, muted: { color: color.muted, fontSize: 14, lineHeight: 20 }, error: { color: color.danger, textAlign: 'center' },
+-  variant: { backgroundColor:color.white, marginTop: spacing.md, padding: spacing.lg, borderWidth: 1, borderColor: color.border, borderRadius: radius.card, gap: spacing.sm }, variantHeading: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing.sm }, variantTitle: { color: color.text, fontSize: 16, fontWeight: '700', flexShrink: 1 }, price: { color: color.text, fontSize: 16, fontWeight: '700' }, buckets: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.lg }, bucket: { fontWeight:'600', color: color.text, fontSize: 14 }, action: { minHeight: 48, justifyContent: 'center', alignItems: 'center' },
++  variant: { backgroundColor:color.white, marginTop: spacing.md, padding: spacing.lg, borderWidth: 1, borderColor: color.border, borderRadius: radius.card, gap: spacing.sm }, variantHeading: { flexWrap:'wrap', flexDirection: 'row', justifyContent: 'space-between', gap: spacing.sm }, variantTitle: { color: color.text, fontSize: 16, fontWeight: '700', flexShrink: 1 }, price: { color: color.text, fontSize: 16, fontWeight: '700' }, buckets: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.lg }, bucket: { fontWeight:'600', color: color.text, fontSize: 14 }, action: { minHeight: 48, justifyContent: 'center', alignItems: 'center' },
+ });
+diff --git a/apps/mobile/src/features/catalogue/ReadyMadeDetail.trimmed.opt-in.mjs b/apps/mobile/src/features/catalogue/ReadyMadeDetail.trimmed.opt-in.mjs
+--- a/apps/mobile/src/features/catalogue/ReadyMadeDetail.trimmed.opt-in.mjs
++++ b/apps/mobile/src/features/catalogue/ReadyMadeDetail.trimmed.opt-in.mjs
+@@ -5,3 +5,3 @@
+ const reactUrl=pathToFileURL(require.resolve('react')).href,jsxUrl=pathToFileURL(require.resolve('react/jsx-runtime')).href,mock=s=>'data:text/javascript,'+encodeURIComponent(s);
+-const mocks={'../../ui/KeyboardScroll':mock("export {FlatList,ScrollView} from 'react-native'"),'../../ui/Shimmer':mock("export const Shimmer='shimmer'"),'react-native':mock(`import React from ${JSON.stringify(reactUrl)};export const ActivityIndicator='activity',Pressable='pressable',ScrollView='scroll',Text='text',View='view',Modal='modal';export const useWindowDimensions=()=>({width:360}),StyleSheet={create:x=>x};export function FlatList(p){return React.createElement('list',null,p.ListHeaderComponent,...p.data.map(item=>React.createElement(React.Fragment,{key:item.id},p.renderItem({item}))),p.ListEmptyComponent,p.ListFooterComponent)}`),'react-native-safe-area-context':mock("export const SafeAreaView='safe',SafeAreaProvider='safe-provider'"),'../../ui':mock('export const color={},radius={},spacing={lg:16,md:12,sm:8,section:24}'),'./GalleryViewport':mock("export const GalleryViewport='image'"),'./variant-display':mock("export const variantDisplay=x=>({size:x.size_name,status:'Availability unavailable',hasBuckets:false})"),'../../platform/images/ScopedImage':mock("export const ScopedImage='image'"),'../../platform/images/ImageContext':mock('export const useScopedImages=()=>globalThis.testImages??null')};
++const mocks={'../../ui/KeyboardScroll':mock("export {FlatList,ScrollView} from 'react-native'"),'../../ui/Shimmer':mock("export const Shimmer='shimmer'"),'react-native':mock(`import React from ${JSON.stringify(reactUrl)};export const ActivityIndicator='activity',Pressable='pressable',ScrollView='scroll',Text='text',View='view',Modal='modal';export const useWindowDimensions=()=>globalThis.detailWindow??{width:360},StyleSheet={create:x=>x};export function FlatList(p){return React.createElement('list',null,p.ListHeaderComponent,...p.data.map(item=>React.createElement(React.Fragment,{key:item.id},p.renderItem({item}))),p.ListEmptyComponent,p.ListFooterComponent)}`),'react-native-safe-area-context':mock("export const SafeAreaView='safe',SafeAreaProvider='safe-provider'"),'../../ui':mock('export const color={},radius={},spacing={lg:16,md:12,sm:8,section:24}'),'./GalleryViewport':mock("export const GalleryViewport='image'"),'./variant-display':mock("export const variantDisplay=x=>({size:x.size_name,status:'Availability unavailable',hasBuckets:!!x.availability,one:0,three:42})"),'../../platform/images/ScopedImage':mock("export const ScopedImage='image'"),'../../platform/images/ImageContext':mock('export const useScopedImages=()=>globalThis.testImages??null')};
+ await import('../../../tests/support/mounted-fallback.mjs');
+@@ -30 +30,36 @@
+ });
++
++test('detail uses one full gallery page, keeps pricing and fits adjacent stock only at readable widths',async()=>{
++ const {StockAudience}=await import('./StockAudience.ts');
++ const state={status:'ready',scopeKey:'a'};
++ globalThis.testImages={scopeKey:'a',lifecycle:{getState:()=>state,subscribe:()=>()=>{}}};
++ const props={embedded:true,product:{id:'9',name:'Polo',min_price:'120',images:['front','back'].map(field=>({resource:'products',record_id:'9',field,status:'ready'}))},
++   variants:{items:[{id:'5',size_name:'M',availability:{status:'ready'}}]},onBack(){},onNextPage(){},onRetry(){}};
++ const tree=overview=>React.createElement(StockAudience.Provider,{value:3},React.createElement(ReadyMadeDetail,{...props,overviewOnly:overview},overview?React.createElement('branding'):null));
++ let root;
++ const style=node=>Object.assign({},...[node.props.style].flat(Infinity).filter(Boolean));
++ try{
++  for(const [width,height,fontScale,overview,w,h,beside] of [
++   [390,844,1,false,358,358,false],[390,844,1,true,354,240,false],
++   [430,932,1,false,398,220,false],[430,932,1,true,394,196,false],
++   [768,1024,1,true,263,263,true],[932,430,1,false,280,146,true],
++   [768,1024,1.6,false,736,220,false],
++  ]){
++   globalThis.detailWindow={width,height,fontScale};
++   await act(async()=>{if(root)root.update(tree(overview));else root=renderer.create(tree(overview))});
++   const pager=root.root.findByType('scroll');
++   const images=root.root.findAllByType('image');
++   assert.equal(images.length,2);
++   for(const img of images)assert.deepEqual([style(img).width,style(img).height],[w,h]);
++   assert.equal(style(pager.parent.parent.parent).flexDirection==='row',beside);
++   await act(async()=>pager.props.onMomentumScrollEnd({nativeEvent:{contentOffset:{x:w}}}));
++   assert.ok(root.root.findByProps({accessibilityLabel:'Image 2 of 2'}));
++   if(overview)assert.equal(root.root.findAllByType('branding').length,1);
++   else{
++    const pair=root.root.findByProps({accessibilityLabel:'Stock in 1 day: 0, in 3 days: 42'});
++    assert.equal(style(pair.parent.parent).width===148,width>=410&&fontScale<=1.15);
++    assert.ok(root.root.findAllByType('text').some(t=>t.children.join('').includes('120')));
++   }
++  }
++ }finally{delete globalThis.testImages;delete globalThis.detailWindow;await act(async()=>root?.unmount())}
++});
+diff --git a/apps/mobile/src/features/workspace/Workspace.tsx b/apps/mobile/src/features/workspace/Workspace.tsx
+--- a/apps/mobile/src/features/workspace/Workspace.tsx
++++ b/apps/mobile/src/features/workspace/Workspace.tsx
+@@ -813,3 +813,3 @@
+   const closeProduct=()=>c.setDetailId(null);
+-  const productSheet=c.detailId?<Sheet visible expandable title="Product details" onClose={closeProduct}>
++  const productSheet=c.detailId?<Sheet visible expandable compact title="Product details" onClose={closeProduct}>
+     {c.detail.product?<ReadyMadeDetail embedded product={c.detail.product} variants={c.variants.state} onBack={closeProduct} onNextPage={c.variants.loadMore} onRetry={scopedRefresh(isCurrent,c.refreshDetail)}/>:c.detail.error?<Screen><ResourceState title="Product unavailable" message={c.detail.error} action={{title:'Try again',onPress:scopedRefresh(isCurrent,c.refreshDetail)}}/></Screen>:<ProductDetailSkeleton/>}
+diff --git a/apps/mobile/src/ui/Sheet.shopping.opt-in.mjs b/apps/mobile/src/ui/Sheet.shopping.opt-in.mjs
+--- a/apps/mobile/src/ui/Sheet.shopping.opt-in.mjs
++++ b/apps/mobile/src/ui/Sheet.shopping.opt-in.mjs
+@@ -11,5 +11,5 @@
+  if(s==='react'||s==='react/jsx-runtime')return {url:reactPaths[s],shortCircuit:true};
+- if(c.parentURL?.endsWith('/ShoppingSheet.tsx')&&s==='react-native')return {url:mock(`import React from 'react';export const View='view',Text='text',Pressable='pressable',KeyboardAvoidingView='keyboard',Modal='modal';export const Platform={OS:'ios'},StyleSheet={absoluteFill:{},flatten:s=>Array.isArray(s)?Object.assign({},...s.filter(Boolean)):s},useWindowDimensions=()=>({width:400,height:800,fontScale:1});export const FlatList=React.forwardRef((p,r)=>{React.useImperativeHandle(r,()=>({scrollToOffset:value=>globalThis.sheetScrolls.push(value)}));return React.createElement('native-list',p,p.ListHeaderComponent,...(p.data||[]).map((item,index)=>p.renderItem({item,index})))}),ScrollView=FlatList;export const Animated={createAnimatedComponent:x=>x,View:'view',Value:class{interpolate(c){return c}},subtract:(a,b)=>({a,b}),event:(_mapping,config)=>config.listener};`),shortCircuit:true};
++ if(c.parentURL?.endsWith('/ShoppingSheet.tsx')&&s==='react-native')return {url:mock(`import React from 'react';export const View='view',Text='text',Pressable='pressable',KeyboardAvoidingView='keyboard',Modal='modal';export const Platform={OS:'ios'},StyleSheet={absoluteFill:{},flatten:s=>Array.isArray(s)?Object.assign({},...s.filter(Boolean)):s},useWindowDimensions=()=>globalThis.sheetWindow??{width:400,height:800,fontScale:1};export const FlatList=React.forwardRef((p,r)=>{React.useImperativeHandle(r,()=>({scrollToOffset:value=>globalThis.sheetScrolls.push(value)}));return React.createElement('native-list',p,p.ListHeaderComponent,...(p.data||[]).map((item,index)=>p.renderItem({item,index})))}),ScrollView=FlatList;export const Animated={createAnimatedComponent:x=>x,View:'view',Value:class{interpolate(c){return c}},subtract:(a,b)=>({a,b}),event:(_mapping,config)=>config.listener};`),shortCircuit:true};
+  if(c.parentURL?.endsWith('/EditorModal.tsx')&&s==='react-native')return {url:mock("export const KeyboardAvoidingView='keyboard',Modal='modal',Platform={OS:'ios'},StatusBar='status',View='view';"),shortCircuit:true};
+- if(c.parentURL?.endsWith('/Sheet.tsx')&&s==='react-native')return {url:mock(`export const KeyboardAvoidingView='keyboard',Platform={OS:'ios'},Modal='modal',Pressable='pressable',View='view',Text='text',useWindowDimensions=()=>({width:400,height:800,fontScale:1}),StyleSheet={create:x=>x},PanResponder={create:x=>({panHandlers:x})},AccessibilityInfo={isReduceMotionEnabled:async()=>true,addEventListener:()=>({remove(){}})};`),shortCircuit:true};return n(s,c)
++ if(c.parentURL?.endsWith('/Sheet.tsx')&&s==='react-native')return {url:mock(`export const KeyboardAvoidingView='keyboard',Platform={OS:'ios'},Modal='modal',Pressable='pressable',View='view',Text='text',useWindowDimensions=()=>globalThis.sheetWindow??{width:400,height:800,fontScale:1},StyleSheet={create:x=>x},PanResponder={create:x=>({panHandlers:x})},AccessibilityInfo={isReduceMotionEnabled:async()=>true,addEventListener:()=>({remove(){}})};`),shortCircuit:true};return n(s,c)
+ }});
+@@ -48 +48,18 @@
+ });
++
++test('only large product sheets open higher and expand to the measured offset',async()=>{
++ const {FlatList}=await import('./KeyboardScroll.tsx');
++ const tree=compact=>React.createElement(Sheet,{visible:true,expandable:true,compact,title:'Product details',onClose(){}},
++  React.createElement(FlatList,{data:[],renderItem:()=>null}));
++ let root;
++ globalThis.sheetScrolls=[];
++ try{
++  for(const [width,height,compact,offset] of [[390,844,true,219],[402,874,true,227],[430,932,true,112],[768,1024,true,112],[932,430,true,52],[430,932,false,242]]){
++   globalThis.sheetWindow={width,height,fontScale:1};
++   await act(async()=>{if(root)root.update(tree(compact));else root=create(tree(compact))});
++   assert.deepEqual(root.root.findByType('native-list').props.snapToOffsets,[0,offset]);
++   await act(async()=>root.root.findByProps({accessibilityLabel:'Expand product details'}).props.onPress());
++   assert.equal(globalThis.sheetScrolls.at(-1).offset,offset);
++  }
++ }finally{delete globalThis.sheetWindow;await act(async()=>root?.unmount())}
++});
+diff --git a/apps/mobile/src/ui/Sheet.tsx b/apps/mobile/src/ui/Sheet.tsx
+--- a/apps/mobile/src/ui/Sheet.tsx
++++ b/apps/mobile/src/ui/Sheet.tsx
+@@ -12,3 +12,3 @@
+   useEffect(() => { let alive=true; AccessibilityInfo.isReduceMotionEnabled().then(value=>{if(alive)setReduced(value)});const listener=AccessibilityInfo.addEventListener('reduceMotionChanged',setReduced);return()=>{alive=false;listener.remove()}; }, []);
+-  if(expandable)return <ShoppingSheet visible={visible} title={title} onClose={onClose} reducedMotion={reduced}>{children}</ShoppingSheet>;
++  if(expandable)return <ShoppingSheet compact={compact} visible={visible} title={title} onClose={onClose} reducedMotion={reduced}>{children}</ShoppingSheet>;
+   return <Modal transparent visible={visible} animationType={reduced ? 'none' : 'slide'} onRequestClose={onClose} statusBarTranslucent>
+diff --git a/apps/mobile/src/ui/ShoppingSheet.tsx b/apps/mobile/src/ui/ShoppingSheet.tsx
+--- a/apps/mobile/src/ui/ShoppingSheet.tsx
++++ b/apps/mobile/src/ui/ShoppingSheet.tsx
+@@ -1 +1,2 @@
++import {productSheetOffset} from './product-detail-layout';
+ import React,{createContext,useCallback,useContext,useMemo,useRef,useState} from 'react';
+@@ -10,3 +11,3 @@
+ const paper='#FFFEFB',canvas='#F4F3EF',ink='#181A1B';
+-type Props={reducedMotion?:boolean;visible:boolean;title:string;onClose:()=>void;children:React.ReactNode};
++type Props={compact?:boolean;reducedMotion?:boolean;visible:boolean;title:string;onClose:()=>void;children:React.ReactNode};
+ type ScrollHost={scrollY:Animated.Value;position:React.MutableRefObject<number>;list:React.MutableRefObject<any>;collapsed:number;viewportHeight:number;headerHeight:number;footerHeight:number;setExpanded:(value:boolean)=>void};
+@@ -40,4 +41,5 @@
+ }
+-function Content({title,onClose,children,reducedMotion,presented}:Props & {presented:boolean}){
+-  const {height}=useWindowDimensions(),insets=useSafeAreaInsets(),collapsed=Math.round(height*0.26);
++function Content({title,onClose,children,reducedMotion,presented,compact=false}:Props & {presented:boolean}){
++  const {width,height}=useWindowDimensions(),insets=useSafeAreaInsets();
++  const collapsed=productSheetOffset(width,height,compact);
+   const scrollY=useRef(new Animated.Value(0)).current,position=useRef(0),list=useRef<any>(null),start=useRef(0);
+diff --git a/apps/mobile/src/ui/product-detail-layout.ts b/apps/mobile/src/ui/product-detail-layout.ts
+new file mode 100644
+--- /dev/null
++++ b/apps/mobile/src/ui/product-detail-layout.ts
+@@ -0,0 +1,18 @@
++// Leave standard portrait phones alone. All dimensions are logical layout points.
++export const largeProductWindow = (width: number) => width >= 410;
++
++export function productSheetOffset(width: number, height: number, compact: boolean) {
++  if (!compact || !largeProductWindow(width)) return Math.round(height * 0.26);
++  return Math.min(112, Math.round(height * 0.12));
++}
++
++export function productLayout(windowWidth: number, height: number, contentWidth: number, fontScale: number, overview: boolean) {
++  const compact = largeProductWindow(windowWidth) && contentWidth >= 370;
++  // Leave at least 320 points for the product name, actions, and branding control.
++  const beside = compact && contentWidth >= 560 && fontScale <= 1.2;
++  const imageWidth = beside ? Math.min(280, Math.floor(contentWidth * 0.36)) : contentWidth;
++  const maxHeight = Math.max(144, Math.round(height * 0.34));
++  const imageHeight = !compact ? (overview ? 240 : imageWidth)
++    : Math.min(maxHeight, beside ? imageWidth : overview ? 196 : 220);
++  return {compact, beside, imageWidth, imageHeight};
++}

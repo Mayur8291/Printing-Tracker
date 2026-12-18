@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 export const SquadContext = createContext(null);
 export function useSquad() {
   const value = useContext(SquadContext);
-  if (!value) throw new Error("Squad session provider is required.");
+  if (!value) throw new Error("Scott One session provider is required.");
   return value;
 }
 

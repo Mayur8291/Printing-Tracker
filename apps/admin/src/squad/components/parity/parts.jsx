@@ -1,3 +1,6 @@
+import {markOrder, MatchDetails} from '../../orderMatch';
+import {CountBadge} from '../FilterCounts';
+import { orderLabel } from '../../orderNumber.js';
 import { useEffect, useRef, useState } from "react";
 import { Plus, RefreshCw, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -12,13 +15,13 @@ export function OrderCounters({ stats, loading, criteria = false, onSelect, clas
   const tiles = visibleCounters(stats, { criteria });
   if (!tiles.length) return null;
   return <div className={cn("squad-counters", className)}>{tiles.map((t) => {
-    const body = <><p>{t.label}</p><strong>{t.value}</strong>{t.hint && <span>{t.hint}</span>}</>;
+    const body = <><p>{t.label}</p><strong>{onSelect&&t.drill&&/^\d+$/.test(String(t.value))?<CountBadge value={t.value}/>:t.value}</strong>{t.hint && <span>{t.hint}</span>}</>;
     return onSelect && t.drill ? <button type="button" key={t.key} className="squad-counter is-tappable" onClick={() => onSelect(t)}>{body}</button> : <div key={t.key} className="squad-counter">{body}</div>;
   })}</div>;
 }
 
 /** "Pending (3)" / "Completed (5)" tabs; swipe left/right switches (Flutter swipeable tabs). */
-export function CountTabs({ tabs, value, onChange, className }) {
+export function CountTabs({ counts, group="state", tabs, value, onChange, className }) {
   const start = useRef(null);
   const index = tabs.findIndex((t) => t.key === value);
   const swipe = (event) => {
@@ -30,7 +33,7 @@ export function CountTabs({ tabs, value, onChange, className }) {
     if (next) onChange(next.key);
   };
   return <div role="tablist" className={cn("squad-count-tabs", className)} onTouchStart={(e) => { start.current = { x: e.touches[0].clientX, y: e.touches[0].clientY }; }} onTouchEnd={swipe}>
-    {tabs.map((t) => <button type="button" role="tab" key={t.key} aria-selected={t.key === value} className={cn("squad-count-tab", t.key === value && "is-active")} onClick={() => onChange(t.key)}>{t.label}{t.count != null ? ` (${t.count})` : ""}</button>)}
+    {tabs.map((t) => <button type="button" role="tab" key={t.key} aria-selected={t.key === value} className={cn("squad-count-tab", t.key === value && "is-active")} onClick={() => onChange(t.key)}>{t.label}<CountBadge value={counts?counts[group+'.'+t.key]:t.count}/></button>)}
   </div>;
 }
 
@@ -70,13 +73,13 @@ export function PersonCard({ name, subtitle, photo, pending, completed, onOpen, 
 }
 
 /** Order card in Flutter order_widget field order. Money/factory fields render only when the server sent them. */
-export function OrderCard({ order, onOpen, money, date, status }) {
+export function OrderCard({ order, query, onOpen, money, date, status }) {
   const rows = [["Due date", order.due_on ? date(order.due_on) : null], ["Total Quantity", order.total_quantity],
     ["Total Order Value", order.total_amount != null ? money(order.total_amount) : null], ["Payment Status", order.payment_status != null ? (["Paid", "Unpaid", "Partially paid"][order.payment_status] ?? null) : null],
     ["Order Status", status], ["FACTORY MANAGER", "factory_manager_id" in order ? (order.factory_manager_id ? "Assigned" : "Yet to be assigned") : null]].filter(([, v]) => v != null && v !== "");
   return <button type="button" className="squad-order-card" onClick={onOpen}>
-    <header><strong>Order No: {order.id}</strong>{order.is_prime && <span className="squad-chip">PRIORITY</span>}</header>
-    <div className="space-y-2 border-b pb-3 text-left">{orderParties(order).map((party, index) => <div key={`${party.label}-${index}`} className="min-w-0"><p className="text-xs text-muted-foreground">{party.label}</p><p className="break-words text-base font-semibold">{party.name}</p>{party.contact && <p className="break-words text-sm text-muted-foreground">{party.contact}</p>}</div>)}</div>
+    <header><strong>Order No: {markOrder(orderLabel(order, order.id, ''),query)}</strong>{order.is_prime && <span className="squad-chip">PRIORITY</span>}</header>
+    <MatchDetails order={order} query={query}/><div className="space-y-2 border-b pb-3 text-left">{orderParties(order).map((party, index) => <div key={`${party.label}-${index}`} className="min-w-0"><p className="text-xs text-muted-foreground">{party.label}</p><p className="break-words text-base font-semibold">{markOrder(party.name,query)}</p>{party.contact && <p className="break-words text-sm text-muted-foreground">{markOrder(party.contact,query)}</p>}</div>)}</div>
     <dl>{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
   </button>;
 }

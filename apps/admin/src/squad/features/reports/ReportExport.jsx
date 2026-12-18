@@ -71,7 +71,7 @@ export default function ReportExport({
       url.current = URL.createObjectURL(blob);
       setDownload({
         url: url.current,
-        name: `squad-${kind}-${active.state.period.from}-${active.state.period.before}.csv`
+        name: `scott-one-${kind}-${active.state.period.from}-${active.state.period.before}.csv`
       });
       setResumable(false);
     } catch (cause) {

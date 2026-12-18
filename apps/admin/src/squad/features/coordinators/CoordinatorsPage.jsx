@@ -1,3 +1,4 @@
+import {CountBadge, useFilterCounts, choices} from '../../components/FilterCounts';
 import { ORDER_SEARCH_PLACEHOLDER } from "../orders/orderParties";
 import { useState } from "react";
 import { ArrowLeft } from "lucide-react";
@@ -22,12 +23,13 @@ export default function CoordinatorsPage(props) {
 function CoordinatorList({ sdk, identity, environment, canWrite, onNavigate, kind, scott }) {
   const [term, setTerm] = useState(""), [adding, setAdding] = useState(false);
   const stats = useOrderStats({}, null);
+  const totals=useFilterCounts([{key:'total',source:'people_list',args:{role:kind.role,search:term}}]);
   const list = useInfiniteSquadList(["coordinators", kind.slug, term], (sdk, cursor) => sdk.people({ role: kind.role, search: term }, { cursor, limit: 30 }));
   const refresh = () => { list.refetch(); stats.refetch(); };
   return <div className={scott ? "space-y-4 sc1-staff" : "space-y-4"}>
-    {scott && <Sc1StaffHead title={kind.plural} caption={list.isLoading ? null : `${list.rows.length} shown`} searchLabel={`Search ${kind.title}`} placeholder="Search" onSearch={setTerm} onRefresh={refresh} refreshing={list.isFetching} />}
+    {scott && <Sc1StaffHead title={kind.plural} caption={<CountBadge value={totals.total}/>} searchLabel={`Search ${kind.title}`} placeholder="Search" onSearch={setTerm} onRefresh={refresh} refreshing={list.isFetching} />}
     <OrderCounters stats={stats.data} loading={stats.isLoading} criteria={false} onSelect={(tile) => onNavigate(filteredOrdersHref(tile.drill, { title: kind.plural }))} />
-    {!scott && <SearchHeader title={kind.title} count={list.isLoading ? null : list.rows.length} placeholder={`Search ${kind.title}`} onSearch={setTerm} onRefresh={refresh} refreshing={list.isFetching} />}
+    {!scott && <SearchHeader title={kind.title} count={totals.total} placeholder={`Search ${kind.title}`} onSearch={setTerm} onRefresh={refresh} refreshing={list.isFetching} />}
     <PullToRefresh onRefresh={() => list.refetch()}>
       {list.isLoading ? <ResourceState status="loading" /> : list.error ? <ResourceState status="error" error={list.error} onRetry={list.refetch} /> : list.rows.length === 0 ? <ResourceState title={kind.empty} /> :
         list.data.pages.map((page, i) => <CardPage key={i} scott={scott} rows={page.data ?? []} kind={kind} onOpen={(id) => onNavigate(`/squad/coordinators/${kind.slug}/${id}`)} />)}
@@ -55,6 +57,7 @@ function CoordinatorDetail({ sdk, identity, environment, canWrite, onNavigate, k
   const filters = { state: tab, ...(term ? { search: term } : {}), ...scope };
   const list = useInfiniteSquadList(["coordinator-orders", id, filters], (sdk, cursor) => sdk.orders(filters, { cursor, limit: 30 }));
   const p = person.data, name = p?.name ?? `${kind.title} #${id}`;
+  const badges=useFilterCounts(choices('state',['pending','completed'],'orders',state=>({filters:{...filters,state}})));
   const tabs = [{ key: "pending", label: "Pending", count: stats.data?.pending }, { key: "completed", label: "Completed", count: stats.data?.completed_excl_cancelled }];
   if (person.error) return <ResourceState status="error" error={person.error} onRetry={person.refetch} />;
   const contact = [p?.email, p?.phone].filter(Boolean).join(" · ") || undefined;
@@ -67,7 +70,7 @@ function CoordinatorDetail({ sdk, identity, environment, canWrite, onNavigate, k
     <OrderCounters stats={stats.data} loading={stats.isLoading} criteria onSelect={(tile) => onNavigate(filteredOrdersHref(tile.drill, { subject, title: name }))} />
     {scott ? <Sc1StaffHead as="h2" title={stats.data?.total_orders != null ? `Orders (${stats.data.total_orders})` : "Orders"} searchLabel={ORDER_SEARCH_PLACEHOLDER} placeholder="Search by order or name" live onSearch={setTerm} onRefresh={refresh} refreshing={list.isFetching} />
       : <SearchHeader title="Orders" count={stats.data?.total_orders} placeholder={ORDER_SEARCH_PLACEHOLDER} liveSearch onSearch={setTerm} onRefresh={refresh} refreshing={list.isFetching} />}
-    <CountTabs tabs={tabs} value={tab} onChange={setTab} className={scott ? "sc1-count-chips" : undefined} />
+    <CountTabs counts={badges} tabs={tabs} value={tab} onChange={setTab} className={scott ? "sc1-count-chips" : undefined} />
     <PullToRefresh onRefresh={() => list.refetch()}>
       {list.isLoading ? <ResourceState status="loading" /> : list.error ? <ResourceState status="error" error={list.error} onRetry={list.refetch} /> : list.rows.length === 0 ? <ResourceState title="No Order Found." /> :
         scott ? <Sc1OrderList rows={list.rows} onOpen={(o) => onNavigate(`/squad/orders/${o.id}`)} /> :

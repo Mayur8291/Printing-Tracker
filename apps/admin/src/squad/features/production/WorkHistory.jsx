@@ -1,3 +1,4 @@
+import {CountBadge, useFilterCounts} from '../../components/FilterCounts';
 import React, { useState } from 'react';
 import { Surface } from '../../../scott-one-ui';
 import { Panel, QueryState, DataTable, DateText, Select, Pagination, useCursor, useOperationQuery } from './OperationsUI';
@@ -10,6 +11,7 @@ export default function WorkHistory({
 }) {
   const [view, setView] = useState('assignments');
   const page = useCursor();
+  const badges=useFilterCounts([{key:'state.assignments',source:'jobsheets_list',args:{item_id:itemId}},{key:'state.completed',source:'tailor_work',args:{item_id:itemId,history:true}}]);
   const query = useOperationQuery(['item-work-history', itemId, view, page.cursor], ({sdk}) => view === 'assignments' ? sdk.jobsheets({
     itemId
   }, {
@@ -27,11 +29,11 @@ export default function WorkHistory({
     setView(value);
     page.reset();
   };
-  return <Panel title="Tailor work history" description={scott ? undefined : "Assignments and completed work retain their original recorded dates."} actions={scott ? null : <Select aria-label="Work history type" value={view} onChange={e => {
+  return <Panel title="Tailor work history" description={scott ? undefined : "Assignments and completed work retain their original recorded dates."} actions={scott ? null : <Select counts={badges} group="state" aria-label="Work history type" value={view} onChange={e => {
     setView(e.target.value);
     page.reset();
   }}><option value="assignments">Assignments</option><option value="completed">Inspected / picked</option></Select>}>
-    {scott && <Surface skin="core" className="sc1-prod-chips" role="group" aria-label="Work history type">{[['assignments', 'Assignments'], ['completed', 'Inspected / picked']].map(([value, label]) => <button type="button" key={value} className="sc1-rail-chip" aria-pressed={view === value} onClick={() => choose(value)}>{label}</button>)}</Surface>}
+    {scott && <Surface skin="core" className="sc1-prod-chips" role="group" aria-label="Work history type">{[['assignments', 'Assignments'], ['completed', 'Inspected / picked']].map(([value, label]) => <button type="button" key={value} className="sc1-rail-chip" aria-pressed={view === value} onClick={() => choose(value)}>{label}<CountBadge value={badges['state.'+value]}/></button>)}</Surface>}
     <QueryState query={query} empty={!rows.length} />
     {rows.length > 0 && <DataTable rows={rows} columns={[{
       key: 'occurred_at',

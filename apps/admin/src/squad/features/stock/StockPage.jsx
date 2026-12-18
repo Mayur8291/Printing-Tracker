@@ -1,3 +1,5 @@
+import {CountBadge, useFilterCounts, choices} from '../../components/FilterCounts';
+import { orderLabel, resolveOrderFilter } from '../../orderNumber.js';
 import React, { lazy, Suspense, useState } from 'react';
 import { ArrowRight, FileDown, Package, Truck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -9,6 +11,11 @@ const DealerDispatchPage = lazy(() => import('../production/ProductionPage'));
 export default function StockPage(props) {
   const role = roleOf(props.identity);
   const tab = String(props.path || '').includes('backorders') ? 'backorders' : String(props.path || '').includes('deliveries') ? 'deliveries' : 'balances';
+  const badges=useFilterCounts(role===10?[
+    {key:'balances',source:'dealer_stock',args:{}},
+    {key:'backorders',source:'orders',args:{received:true,filters:{state:'pending'}}},
+    {key:'deliveries',source:'deliveries_list',args:{}}
+  ]:[]);
   if (role !== 10) return <QueryState query={{
     error: new Error('Dealer inventory is available to dealer accounts.'),
     refresh: () => props.onNavigate('/squad')
@@ -21,7 +28,7 @@ export default function StockPage(props) {
       .replace(/^\/squad\/production\/deliveries(?=\/|$)/, '/squad/stock/deliveries'));
     return <Suspense fallback={<p role="status" className="text-sm text-muted-foreground">Loading dispatch…</p>}><DealerDispatchPage {...props} path={props.path.replace('/squad/stock/dispatch', '/squad/production/dispatch')} onNavigate={onNavigate} /></Suspense>;
   }
-  return <div className="space-y-5"><PageHeader title="Dealer inventory" description="Your stock, customer demand and delivery history." /><div className="flex flex-wrap gap-2" role="group" aria-label="Inventory views">{[['balances', 'Stock balances'], ['backorders', 'Backorders'], ['deliveries', 'Deliveries']].map(([key, label]) => <Button key={key} variant={key === tab ? 'default' : 'outline'} onClick={() => props.onNavigate(`/squad/stock/${key}`)}>{label}</Button>)}</div>{tab === 'balances' ? <Balances {...props} /> : tab === 'backorders' ? <Backorders {...props} /> : <Deliveries {...props} />}</div>;
+  return <div className="space-y-5"><PageHeader title="Dealer inventory" description="Your stock, customer demand and delivery history." /><div className="flex flex-wrap gap-2" role="group" aria-label="Inventory views">{[['balances', 'Stock balances'], ['backorders', 'Backorders'], ['deliveries', 'Deliveries']].map(([key, label]) => <Button key={key} variant={key === tab ? 'default' : 'outline'} onClick={() => props.onNavigate(`/squad/stock/${key}`)}>{label}<CountBadge value={badges[key]}/></Button>)}</div>{tab === 'balances' ? <Balances {...props} /> : tab === 'backorders' ? <Backorders {...props} /> : <Deliveries {...props} />}</div>;
 }
 function Balances({
   sdk,
@@ -31,13 +38,14 @@ function Balances({
 }) {
   const page = useCursor();
   const [kind, setKind] = useState('');
+  const totals=useFilterCounts(choices('kind',['','custom','rmp'],'dealer_stock',kind=>({filters:kind?{kind}:{}})));
   const query = useOperationQuery([environment, identity.id, 'stock', kind, page.cursor], ({sdk}) => sdk.dealerStock(kind ? {
     kind
   } : {}, {}, {
     cursor: page.cursor,
     limit: 25
   }));
-  return <Panel title="Available stock" description="Balances are calculated from received stock and recorded consumption." actions={<div className="flex gap-2"><Select aria-label="Product kind" value={kind} onChange={e => {
+  return <Panel title="Available stock" description="Balances are calculated from received stock and recorded consumption." actions={<div className="flex gap-2"><Select counts={totals} group="kind" aria-label="Product kind" value={kind} onChange={e => {
       setKind(e.target.value);
       page.reset();
     }}><option value="">All products</option><option value="custom">Custom</option><option value="rmp">Ready-made</option></Select><RefreshButton onClick={query.refresh} /></div>}><QueryState query={query} empty={!query.data?.data.length} />{query.data?.data.length > 0 && <DataTable rows={query.data.data} columns={[{
@@ -135,7 +143,7 @@ function Backorders({
         key: 'shortage',
         label: 'Shortage',
         render: r => r.shortage == null ? 'Needs review' : r.shortage
-      },{key:'purchase_quantity',label:'Purchase quantity',render:r=><Input type="number" inputMode="numeric" min="0" max="1000000" step="1" className="min-w-28" aria-label={`Purchase quantity for ${r.kind} size ${r.size_id}`} value={purchases[purchaseKey(r)]??''} disabled={!canWrite||command.busy||preview.status==='needs_reconciliation'} onChange={e=>setPurchases(v=>({...v,[purchaseKey(r)]:e.target.value}))}/>}]} /><div className="px-5 pb-5">{preview.excluded.length > 0 && <div className="my-4 rounded-lg border bg-muted/30 p-3 text-sm"><p className="font-medium">Excluded from this purchase</p>{preview.excluded.map(e => <p key={e.order_id}>Order #{e.order_id}: {e.reason.replaceAll('_', ' ')}</p>)}</div>}<p className="my-4 text-sm">{preview.status === 'no_shortage' ? 'No shortage remains for these orders.' : preview.status === 'needs_reconciliation' ? 'Stock inconsistencies must be reconciled before placing this purchase.' : `Quoted total: ₹${preview.quote?.total ?? '—'}`}</p>{preview.status!=='needs_reconciliation'&&<div className="mb-4 space-y-3"><p className="text-sm text-muted-foreground">Purchase quantities can differ from the shortage. Zero omits a size. Customer demand stays unchanged; remaining demand still needs fulfillment.</p>{purchaseQuantitiesChanged(preview.requirements,purchases)&&<><p className="text-sm font-medium">Quantities changed. Update the quote before placing this purchase.</p><Button variant="outline" disabled={!canWrite||command.busy} onClick={()=>command.run(JSON.stringify(['edited-preview',selected,address,purchases]),()=>sdk.previewBackorder(selected,address,purchaseQuantities(preview.requirements,purchases)))}>Update purchase quote</Button></>}</div>}{preview.status === 'ready' && <form className="space-y-4" onSubmit={e => {
+      },{key:'purchase_quantity',label:'Purchase quantity',render:r=><Input type="number" inputMode="numeric" min="0" max="1000000" step="1" className="min-w-28" aria-label={`Purchase quantity for ${r.kind} size ${r.size_id}`} value={purchases[purchaseKey(r)]??''} disabled={!canWrite||command.busy||preview.status==='needs_reconciliation'} onChange={e=>setPurchases(v=>({...v,[purchaseKey(r)]:e.target.value}))}/>}]} /><div className="px-5 pb-5">{preview.excluded.length > 0 && <div className="my-4 rounded-lg border bg-muted/30 p-3 text-sm"><p className="font-medium">Excluded from this purchase</p>{preview.excluded.map(e => <p key={e.order_id}>Order {orderLabel(e, e.order_id)}: {e.reason.replaceAll('_', ' ')}</p>)}</div>}<p className="my-4 text-sm">{preview.status === 'no_shortage' ? 'No shortage remains for these orders.' : preview.status === 'needs_reconciliation' ? 'Stock inconsistencies must be reconciled before placing this purchase.' : `Quoted total: ₹${preview.quote?.total ?? '—'}`}</p>{preview.status!=='needs_reconciliation'&&<div className="mb-4 space-y-3"><p className="text-sm text-muted-foreground">Purchase quantities can differ from the shortage. Zero omits a size. Customer demand stays unchanged; remaining demand still needs fulfillment.</p>{purchaseQuantitiesChanged(preview.requirements,purchases)&&<><p className="text-sm font-medium">Quantities changed. Update the quote before placing this purchase.</p><Button variant="outline" disabled={!canWrite||command.busy} onClick={()=>command.run(JSON.stringify(['edited-preview',selected,address,purchases]),()=>sdk.previewBackorder(selected,address,purchaseQuantities(preview.requirements,purchases)))}>Update purchase quote</Button></>}</div>}{preview.status === 'ready' && <form className="space-y-4" onSubmit={e => {
         e.preventDefault();
         command.run(JSON.stringify(['place-backorder', preview.preview_id, preview.version, due]), key => {
           if(purchaseQuantitiesChanged(preview.requirements,purchases)) throw new Error('Update the purchase quote after changing quantities.');
@@ -156,6 +164,7 @@ export function Deliveries({
   scott
 }) {
   const page = useCursor();
+  const [lookupError, setLookupError] = useState('');
   const [order, setOrder] = useState(''),
     [filter, setFilter] = useState('');
   const query = useOperationQuery([environment, identity.id, 'deliveries', filter, page.cursor], ({sdk}) => sdk.deliveries(filter ? {
@@ -167,18 +176,21 @@ export function Deliveries({
   const command = useOperationCommand(canWrite, result => {
     if (result?.id) onNavigate(`/squad/documents/${result.id}`);
   });
-  return <Panel title={scott ? undefined : "Delivery history"} description={scott ? undefined : "Recorded deliveries retain their original destination snapshot."} className={scott ? "sc1-flat-panel" : undefined}><form className="mb-4 flex max-w-md gap-2" onSubmit={e => {
+  return <Panel title={scott ? undefined : "Delivery history"} description={scott ? undefined : "Recorded deliveries retain their original destination snapshot."} className={scott ? "sc1-flat-panel" : undefined}><form className="mb-4 flex max-w-md gap-2" onSubmit={async e => {
       e.preventDefault();
-      setFilter(order.trim());
-      page.reset();
-    }}><Input aria-label="Filter by order number" placeholder="Order number" pattern="[0-9]*" value={order} onChange={e => setOrder(e.target.value)} /><Button variant="outline">Filter</Button></form><QueryState query={query} empty={!query.data?.data.length} />{query.data?.data.length > 0 && <DataTable rows={query.data.data} columns={[{
+      try {
+        setFilter(await resolveOrderFilter(sdk, order));
+        setLookupError('');
+        page.reset();
+      } catch (error) { setLookupError(error.message); }
+    }}><Input aria-label="Filter by order number" placeholder="Order number" value={order} onChange={e => setOrder(e.target.value)} /><Button variant="outline">Filter</Button></form>{lookupError && <p role="alert">{lookupError}</p>}<QueryState query={query} empty={!query.data?.data.length} />{query.data?.data.length > 0 && <DataTable rows={query.data.data} columns={[{
       key: 'id',
       label: 'Delivery',
       render: r => `#${r.id}`
     }, {
       key: 'order_id',
       label: 'Order',
-      render: r => `#${r.order_id}`
+      render: r => orderLabel(r, r.order_id)
     }, {
       key: 'occurred_at',
       label: 'Date',

@@ -1,10 +1,12 @@
+import {countedOptions} from '../../components/FilterCounts';
+import { orderLabel } from '../../orderNumber.js';
 // Scott One presentation for To Do's, responsibilities and sales targets. Data, commands and permissions stay with the pages.
 import { useEffect, useState } from "react";
 import { Archive, Check, Pencil } from "lucide-react";
 import { Surface, SearchField, Sheet, Button, ChoiceGroup, Card, Badge, Icon } from "../../../scott-one-ui";
 import { date, money, number } from "../../data/format";
 
-export function Sc1WorkToolbar({ title, search, onSearchChange, onSearch, filterCount = 0, filters, chips, chip, onChip, chipLabel }) {
+export function Sc1WorkToolbar({ badges,title, search, onSearchChange, onSearch, filterCount = 0, filters, chips, chip, onChip, chipLabel }) {
   const [open, setOpen] = useState(false);
   return <Surface skin="core" className="sc1-order-toolbar sc1-work-toolbar">
     <h1 className="sc1-type-page">{title}</h1>
@@ -14,7 +16,7 @@ export function Sc1WorkToolbar({ title, search, onSearchChange, onSearch, filter
         <Icon name="filter" size={22} />{filterCount > 0 && onSearch && <span aria-hidden="true">{filterCount}</span>}
       </button>}
     </div>}
-    <div className="sc1-chip-rail"><ChoiceGroup label={chipLabel} value={chip} onChange={onChip} options={chips} /></div>
+    <div className="sc1-chip-rail"><ChoiceGroup label={chipLabel} value={chip} onChange={onChip} options={countedOptions(chips,badges,'state')} /></div>
     {filters && <Sheet open={open} onOpenChange={setOpen} title="Filters" footer={<Button onClick={() => setOpen(false)}>Done</Button>}>{filters}</Sheet>}
   </Surface>;
 }
@@ -29,7 +31,7 @@ export function Sc1TaskList({ items, goals, identity, canWrite, onToggle, onEdit
       <button type="button" className="sc1-task-check" disabled={!canWrite} aria-label={`${completed ? "Reopen" : "Complete"}: ${item.note.slice(0, 80)}`} onClick={() => onToggle(item, completed)}>{completed && <Check className="size-4" aria-hidden="true" />}</button>
       <div className="sc1-grow">
         <p className="sc1-task-note">{item.note}</p>
-        <p className="sc1-caption">{[goals ? ["Role", "Goal", "Task"][item.kind] : `Due ${date(item.deadline, true)}`, item.order_id ? `Order #${item.order_id}` : null].filter(Boolean).join(" · ")}</p>
+        <p className="sc1-caption">{[goals ? ["Role", "Goal", "Task"][item.kind] : `Due ${date(item.deadline, true)}`, item.order_id ? `Order ${orderLabel(item, item.order_id)}` : null].filter(Boolean).join(" · ")}</p>
         {owner && <p className="sc1-caption">{owner}</p>}
         <div className="sc1-task-foot"><Badge tone={completed ? "success" : "warning"}>{completed ? "Completed" : "Pending"}</Badge>
           {editable && <span>

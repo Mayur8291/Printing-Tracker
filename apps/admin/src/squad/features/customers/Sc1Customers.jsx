@@ -1,3 +1,4 @@
+import {countedOptions} from '../../components/FilterCounts';
 // Scott One presentation for customer and distributor lists and profiles. Data and permissions stay with the callers.
 import { useState } from "react";
 import { RefreshCw } from "lucide-react";
@@ -8,7 +9,7 @@ import ContactActions from "../../components/ContactActions";
 const STATUS = [{ value: "", label: "All" }, { value: "pending", label: "Awaiting review" }, { value: "onboarding", label: "Onboarding" }, { value: "active", label: "Active" }, { value: "disabled", label: "Disabled" }];
 const statusTone = (status) => (status === "Active" ? "success" : status === "Disabled" ? "neutral" : "warning");
 
-export function Sc1DirectoryToolbar({ title, search, onSearchChange, onSearch, onRefresh, refreshing, status, onStatus, filterCount = 0, extraAction, children }) {
+export function Sc1DirectoryToolbar({ badges,title, search, onSearchChange, onSearch, onRefresh, refreshing, status, onStatus, filterCount = 0, extraAction, children }) {
   const [open, setOpen] = useState(false);
   return <Surface skin="core" className="sc1-order-toolbar">
     <div className="sc1-order-heading"><h1 className="sc1-type-page">{title}</h1>
@@ -21,7 +22,7 @@ export function Sc1DirectoryToolbar({ title, search, onSearchChange, onSearch, o
       </button>
     </div>
     <Sheet open={open} onOpenChange={setOpen} title={`Filter ${title.toLowerCase()}`} footer={<Button onClick={() => setOpen(false)}>Done</Button>}>
-      <div className="sc1-filter-block"><p className="sc1-type-label">Account status</p><ChoiceGroup label="Account status" value={status} onChange={onStatus} options={STATUS} /></div>
+      <div className="sc1-filter-block"><p className="sc1-type-label">Account status</p><ChoiceGroup label="Account status" value={status} onChange={onStatus} options={countedOptions(STATUS,badges,'status')} /></div>
       {children}
     </Sheet>
   </Surface>;

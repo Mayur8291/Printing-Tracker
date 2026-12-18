@@ -1,3 +1,4 @@
+import {useFilterCounts, choices} from '../../components/FilterCounts';
 import { ORDER_SEARCH_PLACEHOLDER } from "../orders/orderParties";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -16,14 +17,15 @@ const PERSONAS = { team: { role: 12, label: "Team", add: "Add team member" }, wo
 export function PersonasPage({ sdk, identity, environment, canWrite, onNavigate, scott }) {
   const [tab, setTab] = useState("team"), [term, setTerm] = useState(""), [adding, setAdding] = useState(false);
   const cfg = PERSONAS[tab];
+  const badges=useFilterCounts(choices('state',Object.keys(PERSONAS),'people_list',key=>({role:PERSONAS[key].role,search:key===tab?term:''})));
   const list = useInfiniteSquadList(["personas", tab, term], (sdk, cursor) => sdk.people({ role: cfg.role, search: term }, { cursor, limit: 30 }));
   const switchTab = (k) => { setTab(k); setTerm(""); };
   const placeholder = tab === "team" ? "Search Team" : "Search JobWorker";
   return <div className={scott ? "space-y-4 sc1-staff" : "space-y-4"}>
-    {scott ? <Sc1StaffHead title="Persona Profile" caption={list.isLoading ? null : `${list.rows.length} shown`} searchLabel={placeholder} onSearch={setTerm} onRefresh={list.refetch} refreshing={list.isFetching} chipLabel="Persona" chips={Object.entries(PERSONAS).map(([key, v]) => [key, v.label])} chip={tab} onChip={switchTab} /> : <>
+    {scott ? <Sc1StaffHead counts={badges} title="Persona Profile" caption={list.isLoading ? null : badges['state.'+tab]} searchLabel={placeholder} onSearch={setTerm} onRefresh={list.refetch} refreshing={list.isFetching} chipLabel="Persona" chips={Object.entries(PERSONAS).map(([key, v]) => [key, v.label])} chip={tab} onChip={switchTab} /> : <>
     <h1 className="text-lg font-semibold">Persona Profile</h1>
-    <CountTabs tabs={Object.entries(PERSONAS).map(([key, v]) => ({ key, label: v.label }))} value={tab} onChange={switchTab} />
-    <SearchHeader title={cfg.label} count={list.isLoading ? null : list.rows.length} placeholder={placeholder} onSearch={setTerm} onRefresh={list.refetch} refreshing={list.isFetching} />
+    <CountTabs counts={badges} tabs={Object.entries(PERSONAS).map(([key, v]) => ({ key, label: v.label }))} value={tab} onChange={switchTab} />
+    <SearchHeader title={cfg.label} count={badges['state.'+tab]} placeholder={placeholder} onSearch={setTerm} onRefresh={list.refetch} refreshing={list.isFetching} />
     </>}
     {list.isLoading ? <ResourceState status="loading" /> : list.error ? <ResourceState status="error" error={list.error} onRetry={list.refetch} /> : list.rows.length === 0 ? <ResourceState title="No JobWorker Found" /> :
       scott ? <Sc1List>{list.rows.map((p) => <Sc1PersonCard key={p.id} person={{ ...p, company_name: undefined, phone: undefined }} onOpen={() => onNavigate(`/squad/people/${p.id}`)} />)}</Sc1List> :

@@ -22,7 +22,7 @@ export async function renderDocument(snapshot:Snapshot,deps:RenderDependencies){
  const fonts=await Promise.all(deps.fonts.map(bytes=>doc.embedFont(bytes,{subset:true})));
  const sets=fonts.map(font=>new Set(font.getCharacterSet()));
  const title={catalogue:'Product catalogue',delivery_challan:'Delivery challan',tailor_weekly:'Weekly work and payment report'}[snapshot.kind];
- doc.setTitle(title);doc.setAuthor('Squad One');doc.setCreator('Squad One documents v1');doc.setProducer('Squad One / pdf-lib 1.17.1');doc.setCreationDate(new Date(snapshot.captured_at));doc.setModificationDate(new Date(snapshot.captured_at));
+ doc.setTitle(title);doc.setAuthor('Scott One');doc.setCreator('Scott One documents v1');doc.setProducer('Scott One / pdf-lib 1.17.1');doc.setCreationDate(new Date(snapshot.captured_at));doc.setModificationDate(new Date(snapshot.captured_at));
  const stamp=new Intl.DateTimeFormat('en-IN',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Kolkata'}).format(new Date(snapshot.captured_at));
  let page!:PDFPage,y=0;const width=515,left=40,bottom=52;let sourceBytes=0;
  const widthCache=new Map<string,number>();
@@ -52,7 +52,7 @@ export async function renderDocument(snapshot:Snapshot,deps:RenderDependencies){
  function newPage(){
   if(doc.getPageCount()>=5000)throw new DocumentError('RENDER_LIMIT');
   page=doc.addPage([595.28,841.89]);page.drawRectangle({x:0,y:783,width:595.28,height:59,color:ink});
-  textAt('SQUAD ONE',left,812,10,rgb(.8,.85,.9));textAt(title,left,794,16,rgb(1,1,1));
+  textAt('SCOTT ONE',left,812,10,rgb(.8,.85,.9));textAt(title,left,794,16,rgb(1,1,1));
   textAt(stamp+' IST',left,765,8,muted);y=740;
  }
  function ensure(height:number){if(y-height<bottom)newPage();}

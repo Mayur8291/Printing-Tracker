@@ -1,3 +1,5 @@
+import {CountBadge, useFilterCounts, choices} from '../../components/FilterCounts';
+import { orderLabel } from '../../orderNumber.js';
 import React, { useState } from 'react';
 import { ArrowLeft, ArrowUpRight, ClipboardCheck, PackageCheck, Scissors, Factory, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -21,13 +23,13 @@ const titles = {
 };
 const pageClass = scott => scott ? 'space-y-4 sc1-prod' : 'space-y-5';
 /** Scott One title row with optional refresh and status chips. */
-function ScottHead({ title, caption, onRefresh, refreshing, chips, chip, onChip, chipLabel }) {
+function ScottHead({ badges,title, caption, onRefresh, refreshing, chips, chip, onChip, chipLabel }) {
   return <Surface skin="core" className="sc1-order-toolbar sc1-work-toolbar">
     <div className="sc1-order-heading sc1-flush"><h1 className="sc1-type-page">{title}</h1>
       {onRefresh && <button type="button" className="sc1-icon-button" aria-label="Refresh" disabled={refreshing} onClick={onRefresh}><RefreshCw className={refreshing ? 'size-5 animate-spin motion-reduce:animate-none' : 'size-5'} aria-hidden="true" /></button>}
     </div>
     {caption && <p className="sc1-caption">{caption}</p>}
-    {chips && <div className="sc1-chip-rail" role="group" aria-label={chipLabel}>{chips.map(([value, label]) => <button type="button" key={value} className="sc1-rail-chip" aria-pressed={chip === value} onClick={() => onChip(value)}>{label}</button>)}</div>}
+    {chips && <div className="sc1-chip-rail" role="group" aria-label={chipLabel}>{chips.map(([value, label]) => <button type="button" key={value} className="sc1-rail-chip" aria-pressed={chip === value} onClick={() => onChip(value)}>{label}<CountBadge value={badges?.['state.'+value]}/></button>)}</div>}
   </Surface>;
 }
 /** One tappable card per queue row; the whole card opens the record. */
@@ -75,6 +77,9 @@ function ProductionQueue({
   const page = useCursor();
   const [phase, setPhase] = useState(''),
     [completed, setCompleted] = useState(false),[orderSearch,setOrderSearch]=useState(''),[orderId,setOrderId]=useState(null);
+  const badges=useFilterCounts(mode==='factory'?
+    choices('state',['','unassigned','criteria','cutting','sewing','dispatch','completed'],'factory_queue_rows',id=>({phase:id||null})):
+    mode==='inspection'?[]:choices('state',[false,true],'work_queue',completed=>({completed,kind:mode==='cutting'?'cutting':'dispatch',order_id:orderId||null})));
   const query = useOperationQuery([environment, identity.id, 'queue', mode, phase, completed, orderId, page.cursor], ({sdk}) => mode === 'factory' ? sdk.factoryQueue({
     phase: phase || undefined
   }, {
@@ -115,7 +120,7 @@ function ProductionQueue({
   }] : [{
     key: 'id',
     label: 'Work item',
-    render: r => <div><Button variant="link" className="h-auto p-0" onClick={() => onNavigate(`/squad/production/${mode}/${r.id}`)}>Item #{r.id}<ArrowUpRight /></Button><p className="mt-1 text-xs text-muted-foreground">Order #{r.order_id}{r.sample ? ' · Sample' : ''}</p></div>
+    render: r => <div><Button variant="link" className="h-auto p-0" onClick={() => onNavigate(`/squad/production/${mode}/${r.id}`)}>Item #{r.id}<ArrowUpRight /></Button><p className="mt-1 text-xs text-muted-foreground">Order {orderLabel(r, r.order_id)}{r.sample ? ' · Sample' : ''}</p></div>
   }, {
     key: 'due_at',
     label: 'Due',
@@ -139,7 +144,7 @@ function ProductionQueue({
     const chips = mode === 'factory' ? [['', 'Active work'], ...['unassigned', 'criteria', 'cutting', 'sewing', 'dispatch', 'completed'].map(v => [v, v[0].toUpperCase() + v.slice(1)])] : [['false', 'Pending'], ['true', 'Completed']];
     const canHistory = [4, 7, 10].includes(roleOf(identity));
     return <div className={pageClass(scott)}>
-      <ScottHead title={title} onRefresh={query.refresh} refreshing={query.loading} chipLabel={mode === 'factory' ? 'Production phase' : 'Work status'} chips={chips} chip={mode === 'factory' ? phase : String(completed)} onChip={value => {
+      <ScottHead badges={badges} title={title} onRefresh={query.refresh} refreshing={query.loading} chipLabel={mode === 'factory' ? 'Production phase' : 'Work status'} chips={chips} chip={mode === 'factory' ? phase : String(completed)} onChip={value => {
         if (mode === 'factory') setPhase(value);else setCompleted(value === 'true');
         page.reset();
       }} />
@@ -154,14 +159,14 @@ function ProductionQueue({
         }}>Clear</Button>}</form>}
       {(mode === 'factory' || canHistory) && <div className="sc1-order-actions">{mode === 'factory' && <Button variant="outline" onClick={() => onNavigate('/squad/orders')}>Order checklists</Button>}{canHistory && <Button variant="outline" onClick={() => onNavigate('/squad/production/deliveries')}>Delivery history</Button>}</div>}
       <QueryState query={query} empty={!rows.length} />
-      {!query.loading && !query.error && rows.length > 0 && <Surface skin="core" className="sc1-order-list sc1-prod-list">{rows.map(r => <ScottWorkCard key={r.id} title={`Item #${r.id}`} caption={`Order #${r.order_id}${r.sample ? ' · Sample' : ''}`} onOpen={() => onNavigate(`/squad/production/${mode}/${r.id}`)} badges={<>{r.held ? <Badge tone="warning">On hold</Badge> : <Badge>{r.stock_status ? r.stock_status.charAt(0).toUpperCase() + r.stock_status.slice(1).replaceAll('_', ' ') : 'In progress'}</Badge>}{r.prime && <Badge tone="warning">Priority</Badge>}</>} lines={<p className="sc1-caption">Due <DateText value={r.due_at} /></p>} counts={[['Cut', r.cut], ['Inspected', r[mode === 'factory' ? 'sewn' : 'inspected']], ['Dispatched', r.dispatched]]} />)}</Surface>}
+      {!query.loading && !query.error && rows.length > 0 && <Surface skin="core" className="sc1-order-list sc1-prod-list">{rows.map(r => <ScottWorkCard key={r.id} title={`Item #${r.id}`} caption={`Order ${orderLabel(r, r.order_id)}${r.sample ? ' · Sample' : ''}`} onOpen={() => onNavigate(`/squad/production/${mode}/${r.id}`)} badges={<>{r.held ? <Badge tone="warning">On hold</Badge> : <Badge>{r.stock_status ? r.stock_status.charAt(0).toUpperCase() + r.stock_status.slice(1).replaceAll('_', ' ') : 'In progress'}</Badge>}{r.prime && <Badge tone="warning">Priority</Badge>}</>} lines={<p className="sc1-caption">Due <DateText value={r.due_at} /></p>} counts={[['Cut', r.cut], ['Inspected', r[mode === 'factory' ? 'sewn' : 'inspected']], ['Dispatched', r.dispatched]]} />)}</Surface>}
       <Pagination loading={query.loading} cursor={query.data?.next_cursor} hasPrevious={page.hasPrevious} onPrevious={page.previous} onNext={() => page.next(query.data?.next_cursor)} />
     </div>;
   }
-  return <div className="space-y-5"><PageHeader title={title} description={description}><RefreshButton onClick={query.refresh} disabled={query.loading} />{mode==='factory'&&<Button variant="outline" onClick={()=>onNavigate('/squad/orders')}>Order checklists</Button>}{[4, 7, 10].includes(roleOf(identity)) && <Button variant="outline" onClick={() => onNavigate('/squad/production/deliveries')}>Delivery history</Button>}</PageHeader><Panel title="Work queue" description="Only work available to your account appears here." actions={mode === 'factory' ? <Select aria-label="Production phase" value={phase} onChange={e => {
+  return <div className="space-y-5"><PageHeader title={title} description={description}><RefreshButton onClick={query.refresh} disabled={query.loading} />{mode==='factory'&&<Button variant="outline" onClick={()=>onNavigate('/squad/orders')}>Order checklists</Button>}{[4, 7, 10].includes(roleOf(identity)) && <Button variant="outline" onClick={() => onNavigate('/squad/production/deliveries')}>Delivery history</Button>}</PageHeader><Panel title="Work queue" description="Only work available to your account appears here." actions={mode === 'factory' ? <Select counts={badges} group="state" aria-label="Production phase" value={phase} onChange={e => {
       setPhase(e.target.value);
       page.reset();
-    }}><option value="">Active work</option>{['unassigned', 'criteria', 'cutting', 'sewing', 'dispatch', 'completed'].map(v => <option key={v} value={v}>{v[0].toUpperCase() + v.slice(1)}</option>)}</Select> : mode !== 'inspection' ? <Select aria-label="Work status" value={String(completed)} onChange={e => {
+    }}><option value="">Active work</option>{['unassigned', 'criteria', 'cutting', 'sewing', 'dispatch', 'completed'].map(v => <option key={v} value={v}>{v[0].toUpperCase() + v.slice(1)}</option>)}</Select> : mode !== 'inspection' ? <Select counts={badges} group="state" aria-label="Work status" value={String(completed)} onChange={e => {
       setCompleted(e.target.value === 'true');
       page.reset();
     }}><option value="false">Pending</option><option value="true">Completed</option></Select> : null}>{['cutting','dispatch'].includes(mode)&&<form className="flex flex-wrap items-end gap-3 p-5" onSubmit={e=>{e.preventDefault();setOrderId(orderSearch.trim()||null);page.reset();}}><label className="min-w-40 space-y-1 text-sm font-medium">Order number<Input aria-label="Order number" inputMode="numeric" pattern="[1-9][0-9]*" placeholder="All orders" value={orderSearch} onChange={e=>setOrderSearch(e.target.value)}/></label><Button variant="outline" type="submit">Find order</Button>{orderId&&<Button variant="ghost" type="button" onClick={()=>{setOrderSearch('');setOrderId(null);page.reset();}}>Clear</Button>}</form>}<QueryState query={query} empty={!rows.length} />{!query.loading && !query.error && rows.length > 0 && <DataTable rows={rows} columns={columns} />}<Pagination loading={query.loading} cursor={query.data?.next_cursor} hasPrevious={page.hasPrevious} onPrevious={page.previous} onNext={() => page.next(query.data?.next_cursor)} /></Panel></div>;
@@ -207,7 +212,7 @@ function ProductionDetail(props) {
       idempotencyKey: key
     }));
   };
-  const subtitle = detail ? `${detail.product?.name ? detail.product.name + ' · ' : ''}Order #${detail.order_id}${detail.sample || detail.sample_order ? ' · Sample' : ''}` : 'Work details';
+  const subtitle = detail ? `${detail.product?.name ? detail.product.name + ' · ' : ''}Order ${orderLabel(detail, detail.order_id)}${detail.sample || detail.sample_order ? ' · Sample' : ''}` : 'Work details';
   const refresh = () => {
     setValues({});
     query.refresh();
@@ -430,6 +435,7 @@ function AdminProductionOverview({
 }) {
   const page = useCursor();
   const [state, setState] = useState('pending');
+  const badges=useFilterCounts(choices('state',['pending','completed'],'orders',state=>({filters:{state,assignment_kind:'factory'}})));
   const query = useOperationQuery([environment, identity.id, 'admin-production', state, page.cursor], ({sdk}) => sdk.orders({
     state,
     assignment_kind: 'factory'
@@ -439,21 +445,21 @@ function AdminProductionOverview({
   }));
   const rows = query.data?.data || [];
   if (scott) return <div className={pageClass(scott)}>
-    <ScottHead title="Production overview" chipLabel="Order status" chips={[['pending', 'Pending'], ['completed', 'Completed']]} chip={state} onChip={value => {
+    <ScottHead badges={badges} title="Production overview" chipLabel="Order status" chips={[['pending', 'Pending'], ['completed', 'Completed']]} chip={state} onChip={value => {
       setState(value);
       page.reset();
     }} />
     <QueryState query={query} empty={!rows.length} />
-    {rows.length > 0 && <Surface skin="core" className="sc1-order-list sc1-prod-list">{rows.map(r => <ScottWorkCard key={r.id} title={`Order #${r.id}`} onOpen={() => onNavigate(`/squad/orders/${r.id}`)} badges={r.worker_id ? <Badge tone="warning">Also assigned to job worker #{r.worker_id}</Badge> : null} lines={<p className="sc1-caption">Factory manager #{r.factory_manager_id} · Due <DateText value={r.due_on} /></p>} counts={[['Ordered', r.total_quantity], ['Cut', r.cut_quantity], ['Inspected', r.sewn_quantity], ['Dispatched', r.dispatched_quantity]]} />)}</Surface>}
+    {rows.length > 0 && <Surface skin="core" className="sc1-order-list sc1-prod-list">{rows.map(r => <ScottWorkCard key={r.id} title={`Order ${orderLabel(r)}`} onOpen={() => onNavigate(`/squad/orders/${r.id}`)} badges={r.worker_id ? <Badge tone="warning">Also assigned to job worker #{r.worker_id}</Badge> : null} lines={<p className="sc1-caption">Factory manager #{r.factory_manager_id} · Due <DateText value={r.due_on} /></p>} counts={[['Ordered', r.total_quantity], ['Cut', r.cut_quantity], ['Inspected', r.sewn_quantity], ['Dispatched', r.dispatched_quantity]]} />)}</Surface>}
     <Pagination loading={query.loading} cursor={query.data?.next_cursor} hasPrevious={page.hasPrevious} onPrevious={page.previous} onNext={() => page.next(query.data?.next_cursor)} />
   </div>;
-  return <div className="space-y-5"><PageHeader title="Production overview" description="Review assigned factory orders and their recorded progress." /><Panel title="Factory orders" description="Allocation and work recording remain with their operational personas." actions={<Select aria-label="Order status" value={state} onChange={e => {
+  return <div className="space-y-5"><PageHeader title="Production overview" description="Review assigned factory orders and their recorded progress." /><Panel title="Factory orders" description="Allocation and work recording remain with their operational personas." actions={<Select counts={badges} group="state" aria-label="Order status" value={state} onChange={e => {
       setState(e.target.value);
       page.reset();
     }}><option value="pending">Pending</option><option value="completed">Completed</option></Select>}><QueryState query={query} empty={!rows.length} />{rows.length > 0 && <DataTable rows={rows} columns={[{
         key: 'id',
         label: 'Order',
-        render: r => <Button variant="link" onClick={() => onNavigate(`/squad/orders/${r.id}`)}>#{r.id}<ArrowUpRight /></Button>
+        render: r => <Button variant="link" onClick={() => onNavigate(`/squad/orders/${r.id}`)}>{orderLabel(r)}<ArrowUpRight /></Button>
       }, {
         key: 'factory_manager_id',
         label: 'Factory manager',

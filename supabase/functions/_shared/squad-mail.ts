@@ -4,8 +4,8 @@ export type ProofPurpose='register'|'confirm'|'recovery'|'invite';
 const labels:Record<ProofPurpose,string>={register:'registration',confirm:'email confirmation',recovery:'password recovery',invite:'account invitation'};
 export function proofMessage(id:string,recipient:string,purpose:ProofPurpose,code:string){
  if(!/^[0-9a-f-]{36}$/i.test(id)||!/^\d{8}$/.test(code)||!Object.hasOwn(labels,purpose)||recipient.length>254||!/^[^\s\x00-\x1f\x7f<>;,"@]+@[^\s\x00-\x1f\x7f<>;,"@]+\.[^\s\x00-\x1f\x7f<>;,"@]+$/.test(recipient))throw new Error('invalid_proof_mail');
- return{to:{address:recipient,name:''},messageId:`<squad-${id}@scottinternational.com>`,subject:`Your Squad One ${labels[purpose]} code`,
- text:`Your Squad One ${labels[purpose]} code is:\n\n${code}\n\n${purpose==='invite'?`Invitation request ID: ${id}\n\n`:''}It expires 15 minutes after your request. Enter it only in the Squad One app or dashboard where you requested it. Do not share this code.\n\nEmail confirmation does not automatically approve your business account. If you did not request this message, you can ignore it.`};
+ return{to:{address:recipient,name:''},messageId:`<squad-${id}@scottinternational.com>`,subject:`Your Scott One ${labels[purpose]} code`,
+ text:`Your Scott One ${labels[purpose]} code is:\n\n${code}\n\n${purpose==='invite'?`Invitation request ID: ${id}\n\n`:''}It expires 15 minutes after your request. Enter it only in the Scott One app or dashboard where you requested it. Do not share this code.\n\nEmail confirmation does not automatically approve your business account. If you did not request this message, you can ignore it.`};
 }
 export interface ProofMailTransport {
  sendMail(message:Record<string,unknown>):Promise<{accepted?:unknown[];rejected?:unknown[]}>;
@@ -27,7 +27,7 @@ export async function deliverMail(config:ProjectMailConfig,recipient:string,mess
  let timer:ReturnType<typeof setTimeout>|undefined;
  try{
   const deadline=new Promise<never>((_resolve,reject)=>{timer=setTimeout(()=>{transport.close();reject(new Error('mail_delivery_unavailable'));},35000);});
-  const result=await Promise.race([transport.sendMail({...message,to:{address:recipient,name:''},from:{address:config.sender,name:'Squad One'}}),deadline]);
+  const result=await Promise.race([transport.sendMail({...message,to:{address:recipient,name:''},from:{address:config.sender,name:'Scott One'}}),deadline]);
   if(!result.accepted?.includes(recipient)||result.rejected?.length)throw new Error('mail_unconfirmed');
  }catch{throw new Error('mail_delivery_unavailable');}
  finally{clearTimeout(timer);transport.close();}

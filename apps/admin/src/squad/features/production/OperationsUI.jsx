@@ -1,3 +1,4 @@
+import {CountSelect} from '../../components/FilterCounts';
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, AlertCircle, CheckCircle2, Inbox, Loader2, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -78,7 +79,7 @@ export function Select({
   children,
   ...props
 }) {
-  return <select {...props} className="flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50">{children}</select>;
+  return <CountSelect {...props} className="flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50">{children}</CountSelect>;
 }
 export function Pagination({
   cursor,
