@@ -12,15 +12,24 @@ Deno.test('malformed Firebase settings do not prevent other queue handlers start
 function fakeRequest(send:(body:Record<string,unknown>)=>Response,onToken?:()=>void):typeof fetch{
  return (async(url,init)=>{
   if(url==='https://oauth2.googleapis.com/token'){onToken?.();return Response.json({access_token:'private-access-token-only-test',expires_in:3600});}
-  assert(url==='https://fcm.googleapis.com/v1/projects/test-project/messages:send');return send(JSON.parse(String(init?.body)));
+  assert(/^https:\/\/fcm\.googleapis\.com\/v1\/projects\/(test-project|scott-75a12|scott-international-staging)\/messages:send$/.test(String(url)));return send(JSON.parse(String(init?.body)));
  }) as typeof fetch;
 }
 Deno.test('FCM defaults to validation only and generic content',async()=>{
  const push=fcmPush(account,undefined,fakeRequest(body=>{assert(body.validate_only===true);const m=body.message as Record<string,unknown>;assert(m.token===device.token);assert(JSON.stringify(m.data)===JSON.stringify({notification_id:'123',generation:'0',project_ref:'scvojtvgnkmbupvyslmb',environment:'staging'}));assert(!JSON.stringify(body).includes('customer'));return Response.json({name:'validated'});}));
  assert(await push(device,message)==='VALIDATED');
 });
+const production={...account,project_id:'scott-75a12'},staging={...account,project_id:'scott-international-staging'};
 Deno.test('FCM explicit delivery reports provider acceptance',async()=>{
- assert(await fcmPush(account,'deliver',fakeRequest(body=>{assert(body.validate_only===false);return Response.json({name:'accepted'});}), 'levwrmvqdntngeasrtnb')(device,message)==='SENT');
+ assert(await fcmPush(production,'deliver',fakeRequest(body=>{assert(body.validate_only===false);return Response.json({name:'accepted'});}), 'levwrmvqdntngeasrtnb')(device,message)==='SENT');
+ assert(await fcmPush(staging,'deliver',fakeRequest(body=>{assert(body.validate_only===false);return Response.json({name:'accepted'});}), 'scvojtvgnkmbupvyslmb')(device,message)==='SENT');
+});
+Deno.test('delivery needs the environment\'s own Firebase project',async()=>{
+ const validated=fakeRequest(body=>{assert(body.validate_only===true);return Response.json({name:'validated'});});
+ assert(await fcmPush(production,'deliver',validated,'scvojtvgnkmbupvyslmb')(device,message)==='VALIDATED');
+ assert(await fcmPush(staging,'deliver',validated,'levwrmvqdntngeasrtnb')(device,message)==='VALIDATED');
+ assert(await fcmPush(account,'deliver',validated,'levwrmvqdntngeasrtnb')(device,message)==='VALIDATED');
+ assert(await fcmPush(production,'validate_only',validated,'levwrmvqdntngeasrtnb')(device,message)==='VALIDATED');
 });
 Deno.test('staging cannot send a physical push even with the wrong delivery setting',async()=>{
  assert(await fcmPush(account,'deliver',fakeRequest(body=>{assert(body.validate_only===true);return Response.json({name:'validated'});}))(device,message)==='VALIDATED');
@@ -70,4 +79,29 @@ Deno.test('uncertain send does not falsely acknowledge delivery',async()=>{
 Deno.test('inbox-only event acknowledges without calling provider',async()=>{
  let sent=false;const rpc:Rpc=async n=>n==='squad_notification_prepare'?{id:'job',state:'prepared',notification_id:'123',generation:'0',devices:[]}:{id:'job',state:'done'};
  assert((await dispatchNotifications(rpc,async()=>{sent=true;return 'SENT';})({id:'job',lease_token:'lease'})).state==='done');assert(!sent);
+});
+
+Deno.test('iOS delivery explicitly requests a visible private alert with the bundled scissors sound',async()=>{
+ const push=fcmPush(production,'deliver',fakeRequest(body=>{
+  const m=body.message as {notification:{title:string;body:string};apns:{headers:Record<string,string>;payload:{aps:{alert:unknown;sound:string}}}};
+  const {headers,payload}=m.apns;
+  assert(headers['apns-push-type']==='alert'&&headers['apns-priority']==='10');
+  assert(headers['apns-collapse-id']==='squad-'+message.generation+'-'+message.notificationId);
+  assert(Number(headers['apns-expiration'])>Date.now()/1000);
+  assert(m.notification.title==='Scott International'&&m.notification.body==='New activity is available in your account.');
+  assert(JSON.stringify(payload.aps.alert)===JSON.stringify(m.notification));
+  assert(payload.aps.sound==='scott_scissors_v1.wav'&&body.validate_only===false);
+  return Response.json({name:'accepted'});
+ }), 'levwrmvqdntngeasrtnb');
+ assert(await push({...device,platform:'ios'},message)==='SENT');
+});
+Deno.test('Android selects the raw scissors file and lets each build choose its default channel',async()=>{
+ const push=fcmPush(production,'deliver',fakeRequest(body=>{
+  const m=body.message as {notification:{title:string};android:{notification:{sound:string;tag:string}};apns:Record<string,unknown>};
+  assert(m.android.notification.sound==='scott_scissors_v1'&&!('channel_id' in m.android.notification));
+  assert(m.android.notification.tag==='squad-'+message.generation+'-'+message.notificationId);
+  assert(m.notification.title==='Scott One'&&!('payload' in m.apns));
+  return Response.json({name:'accepted'});
+ }), 'levwrmvqdntngeasrtnb');
+ assert(await push(device,message)==='SENT');
 });

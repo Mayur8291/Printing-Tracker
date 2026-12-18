@@ -68,3 +68,10 @@ verify_jwt = false
 # Provider ingress verifies the exact raw-body HMAC and durable environment gate.
 [functions.squad-webhooks]
 verify_jwt = false
+
+# Private workers validate the scheduler bearer before any work.
+[functions.scott-pdf]
+verify_jwt = false
+
+[functions.scott-legacy-dispatch]
+verify_jwt = false

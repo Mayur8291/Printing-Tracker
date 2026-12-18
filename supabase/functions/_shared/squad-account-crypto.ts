@@ -19,6 +19,11 @@ export function accountCrypto(secret:string){
  async function digest(purpose:string,value:unknown){return hex(await crypto.subtle.sign('HMAC',await signing,bytes.encode(JSON.stringify([purpose,value]))));}
  return{
   code(){const n=new Uint32Array(1);do{crypto.getRandomValues(n);}while(n[0]>=4200000000);return String(n[0]%100000000).padStart(8,'0');},
+  ticket:(id:string,email:string,purpose:string)=>digest('access-ticket-v1',[id,email,purpose]),
+  async recoveryCode(id:string,email:string){
+   const hash=await digest('assisted-reset-v1',[id,email]);
+   return String(parseInt(hash.slice(0,12),16)%100000000).padStart(8,'0');
+  },
   proof:(id:string,email:string,code:string)=>digest('code',[id,email,code]),
   password:(id:string,password:string)=>digest('password',[id,password]),
   request:(purpose:string,email:string,payload:unknown)=>digest('request',[purpose,email,canonical(payload)]),

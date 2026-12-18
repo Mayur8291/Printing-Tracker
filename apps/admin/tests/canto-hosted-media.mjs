@@ -24,7 +24,7 @@ try {
   localStorage.setItem('canto:admin-target:v1',JSON.stringify({source:'supabase',environment}));
  },environment);
  await page.goto(url,{waitUntil:'domcontentloaded',timeout:60000});await page.waitForSelector('#login-email');
- await page.type('#login-email',fixture.email);await page.type('#login-password',fixture.password);await page.click('button[type=submit]');
+ await page.type('#login-email',fixture.email);await page.click('button[type=submit]');await page.waitForSelector('#login-password:enabled');await page.type('#login-password',fixture.password);await page.click('button[type=submit]');
  await page.waitForFunction(()=>[...document.querySelectorAll('button')].some(b=>b.innerText==='Masters'),{timeout:60000});
  await page.evaluate(()=>[...document.querySelectorAll('button')].find(b=>b.innerText==='Masters').click());
  await page.waitForFunction(()=>[...document.querySelectorAll('button')].some(b=>b.innerText==='RMP Categories'));

@@ -10,13 +10,13 @@
       "types": "./index.d.ts",
       "default": "./index.js"
     },
-    "./customer-access": {
-      "types": "./customer-access.d.ts",
-      "default": "./customer-access.js"
-    },
     "./squad": {
       "types": "./squad.d.ts",
       "default": "./squad.js"
+    },
+    "./customer-access": {
+      "types": "./customer-access.d.ts",
+      "default": "./customer-access.js"
     },
     "./location": {
       "types": "./location.d.ts",
@@ -29,6 +29,14 @@
     "./configurator-preview": {
       "types": "./configurator-preview.d.ts",
       "default": "./configurator-preview.js"
+    },
+    "./order-amendment": {
+      "types": "./order-amendment.d.ts",
+      "default": "./order-amendment.js"
+    },
+    "./sales-export": {
+      "types": "./sales-export.d.ts",
+      "default": "./sales-export.js"
     },
     "./pricing": {
       "types": "./pricing.d.ts",

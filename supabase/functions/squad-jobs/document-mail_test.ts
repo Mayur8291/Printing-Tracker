@@ -37,3 +37,9 @@ Deno.test('legacy document sender shares verified bounded transport and sends al
  const send=documentMailer({projectRef:'scvojtvgnkmbupvyslmb',host:'smtp.invalid',port:465,username:'fixture',password:'fixture',sender:'sender@squad.invalid',allowedRecipients:[email]},options=>{assert(options.secure===true&&options.disableUrlAccess===true);return{sendMail:async m=>{sent++;assert((m.to as {address:string}).address===email);assert(Array.isArray(m.attachments)&&m.attachments.length===1);return{accepted:[email]};},close:()=>{closed++;}};});
  await send({...message,email},new Uint8Array(100));assert(sent===1&&closed===1);
 });
+
+Deno.test('operational PDF subjects identify Scott One',()=>{
+ for(const kind of ['delivery_challan','tailor_weekly']){
+  assert(documentMessage({...message,kind}).subject.startsWith('Your Scott One '));
+ }
+});

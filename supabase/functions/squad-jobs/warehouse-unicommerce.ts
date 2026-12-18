@@ -73,12 +73,12 @@ function numberText(v: unknown) {
   return i.replace(/^(-?)0+(?=\d)/, "$1") +
     (f.replace(/0+$/, "") ? "." + f.replace(/0+$/, "") : "");
 }
-function projection(dto: Record<string, any>, intent: WarehouseIntent) {
+function projection(dto: Record<string, any>, intent: WarehouseIntent, maxPieces = 2000) {
   const code = identifier(dto.code);
   if (
     code !== (intent.provider_order_id ?? intent.order_code) ||
     !statuses.includes(dto.status) || !Array.isArray(dto.saleOrderItems) ||
-    dto.saleOrderItems.length > 2000
+    dto.saleOrderItems.length > maxPieces
   ) {
     throw new WarehouseError(
       "RECONCILIATION_REQUIRED",
@@ -124,8 +124,9 @@ function projection(dto: Record<string, any>, intent: WarehouseIntent) {
     },
   };
 }
-// GET exposes order and item customFieldValues. Extra provider metadata is
-// allowed, but each expected field must appear exactly once with its exact value.
+// Create uses name/value; Uniware GET uses fieldName/fieldValue/valueType.
+// Preserve exact matching for non-empty metadata and reject conflicting aliases.
+// Empty optional fields can be omitted/null in the provider's persisted DTO.
 function assertCustomFields(expected: unknown, actual: unknown): void {
   if (expected === undefined || Array.isArray(expected) && !expected.length) {
     return;
@@ -143,64 +144,127 @@ function assertCustomFields(expected: unknown, actual: unknown): void {
     );
   };
   if (!Array.isArray(expected)) return mismatch();
-  if (!Array.isArray(actual)) return missing();
+  if (!Array.isArray(actual)) {
+    if ((actual === undefined || actual === null) && expected.every(field => object(field).value === "")) return;
+    return missing();
+  }
   if (actual.length > 1000) return mismatch();
   for (const field of expected) {
     const want = object(field);
     const matches = actual.filter((row) =>
       row !== null && typeof row === "object" &&
-      !Array.isArray(row) && row.name === want.name
+      !Array.isArray(row) && (row.name === want.name || row.fieldName === want.name)
     );
-    if (!matches.length) return missing();
-    if (matches.length !== 1 || matches[0].value !== want.value) {
+    if (!matches.length) {
+      if (want.value === "") continue;
+      return missing();
+    }
+    if (matches.length !== 1) return mismatch();
+    const found = object(matches[0]);
+    if (Object.hasOwn(found, "name") && Object.hasOwn(found, "fieldName") && found.name !== found.fieldName) return mismatch();
+    if (Object.hasOwn(found, "value") && Object.hasOwn(found, "fieldValue") && found.value !== found.fieldValue) return mismatch();
+    const value = Object.hasOwn(found, "fieldValue") ? found.fieldValue : found.value;
+    if (value !== want.value && !(want.value === "" && (value === null || value === undefined))) {
       return mismatch();
     }
   }
 }
-function verifiedCreate(
+export class UniwareComparisonError extends WarehouseError {
+  constructor(readonly field: string, readonly shape?: Record<string, boolean | number | string>) {
+    super("RECONCILIATION_REQUIRED", "PROVIDER_ADOPTION_MISMATCH");
+  }
+}
+export function verifyUniwareOrderRead(
   dto: Record<string, any>,
   payload: Record<string, unknown>,
   intent: WarehouseIntent,
 ) {
   const expected = object(payload.saleOrder),
     observed = projection(dto, { ...intent, provider_order_id: null });
-  if (
-    dto.customerCode !== expected.customerCode ||
-    dto.displayOrderCode !== expected.displayOrderCode ||
-    dto.cod !== expected.cashOnDelivery ||
-    String(dto.channel).toUpperCase() !==
-      String(expected.channel).toUpperCase() ||
-    !Array.isArray(expected.saleOrderItems) ||
-    expected.saleOrderItems.length !== dto.saleOrderItems.length
-  ) {
-    throw new WarehouseError(
-      "RECONCILIATION_REQUIRED",
-      "PROVIDER_ADOPTION_MISMATCH",
-    );
-  }
+  const maskedFields = new Set<string>();
+  // This tenant's documented PII protection returns a fixed eight-star value,
+  // rather than the original email, phone, name or street. Never treat arbitrary
+  // differences/empty values as masks. Customer/order identity, postal location,
+  // item identities, facility, quantities, prices and nonempty metadata below
+  // remain exact checks. Proof records which PII fields could not be compared.
+  const piiEqual = (wanted: unknown, actual: unknown, field: string) => {
+    if (String(actual ?? "") === String(wanted ?? "")) return true;
+    if (typeof wanted === "string" && wanted.length > 0 && actual === "********") {
+      maskedFields.add(field);
+      return true;
+    }
+    return false;
+  };
+  const orderContact = payload.customer_basis === "order_contact";
+  if (orderContact
+    ? Object.hasOwn(expected, "customerCode") ||
+      (dto.customerCode != null && dto.customerCode !== "")
+    : dto.customerCode !== expected.customerCode
+  ) throw new UniwareComparisonError("customerCode");
+  if (dto.displayOrderCode !== expected.displayOrderCode) throw new UniwareComparisonError("displayOrderCode");
+  if (dto.cod !== expected.cashOnDelivery) throw new UniwareComparisonError("cashOnDelivery");
+  if (String(dto.channel).toUpperCase() !== String(expected.channel).toUpperCase()) throw new UniwareComparisonError("channel");
+  if (!Array.isArray(expected.saleOrderItems) || expected.saleOrderItems.length !== dto.saleOrderItems.length) throw new UniwareComparisonError("saleOrderItems.count");
   assertCustomFields(expected.customFieldValues, dto.customFieldValues);
+  // Uniware can omit the item Comment field on every piece. Only rely on
+  // the verified order comment when it preserves the entire, identical
+  // instruction on every piece. Never suppress a conflicting item value.
+  const headerComments = expected.customFieldValues?.filter(
+    (field: Record<string, unknown>) => field.name === "Comment",
+  );
+  const comment = headerComments?.length === 1 ? headerComments[0].value : null;
+  const commentOnOrder = typeof comment === "string" && comment.trim() !== "" &&
+    expected.saleOrderItems.every((piece: Record<string, any>) =>
+      Array.isArray(piece.customFieldValues) && piece.customFieldValues.length === 1 &&
+      piece.customFieldValues[0]?.name === "Comment" &&
+      piece.customFieldValues[0]?.value === " : " + comment
+    ) && dto.saleOrderItems.every((piece: Record<string, any>) =>
+      Array.isArray(piece.customFieldValues) && piece.customFieldValues.length <= 1000 &&
+      !piece.customFieldValues.some((field: Record<string, unknown>) =>
+        field?.name === "Comment" || field?.fieldName === "Comment")
+    );
   for (const key of ["notificationEmail", "notificationMobile"]) {
     if (
       expected[key] !== undefined &&
-      String(dto[key] ?? "") !== String(expected[key] ?? "")
+      !piiEqual(expected[key], dto[key], key)
     ) {
-      throw new WarehouseError(
-        "RECONCILIATION_REQUIRED",
-        "PROVIDER_ADOPTION_MISMATCH",
-      );
+      const wanted = String(expected[key] ?? ""), found = dto[key];
+      throw new UniwareComparisonError(key, {
+        expected_present: wanted.length > 0,
+        observed_present: typeof found === "string" && found.length > 0,
+        observed_type: found === null ? "null" : typeof found,
+        canonical_match: typeof found === "string" && found.trim().toLowerCase() === wanted.trim().toLowerCase(),
+      });
     }
   }
+  let roundedPickup = false;
   for (const key of ["displayOrderDateTime", "fulfillmentTat"]) {
-    if (
-      expected[key] !== undefined &&
-      (typeof dto[key] !== "number" ||
-        Date.parse(String(expected[key])) !== dto[key])
-    ) {
-      throw new WarehouseError(
-        "RECONCILIATION_REQUIRED",
-        "PROVIDER_ADOPTION_MISMATCH",
-      );
+    if (expected[key] === undefined) continue;
+    const requested = Date.parse(String(expected[key]));
+    const observed = dto[key];
+    // Uniware can round the submitted order time to the nearest second.
+    // Accept only that exact boundary in addition to the existing same-second
+    // comparison. Older clients encode an open IST slot as its final
+    // millisecond. Only accept a 1 ms carry at those three exact boundaries.
+    const roundedOrderTime = key === "displayOrderDateTime" &&
+      observed === Math.round(requested / 1000) * 1000;
+    roundedPickup = key === "fulfillmentTat" && observed === requested + 1 &&
+      [7.5, 10.5, 13].some(hour => observed % 86400000 === hour * 3600000);
+    if (!Number.isSafeInteger(observed) || (!roundedOrderTime && !roundedPickup &&
+      Math.floor(requested / 1000) !== Math.floor(observed / 1000))) {
+      throw new UniwareComparisonError(key);
     }
+  }
+  // Uniware canonicalizes SKU case. Never merge two distinct submitted SKUs
+  // or use SKU alone to identify a piece.
+  const skuNames = new Map<string, string>();
+  for (const line of expected.saleOrderItems) {
+    const sku = text(line.itemSku);
+    const key = sku.toLowerCase();
+    if (skuNames.has(key) && skuNames.get(key) !== sku) {
+      throw new UniwareComparisonError("saleOrderItems.itemSku");
+    }
+    skuNames.set(key, sku);
   }
   const actual = new Map(
     dto.saleOrderItems.map((x: Record<string, any>) => [x.code, x]),
@@ -208,28 +272,19 @@ function verifiedCreate(
   for (const raw of expected.saleOrderItems) {
     const line = object(raw),
       found = actual.get(line.code) as Record<string, any> | undefined;
-    if (
-      !found || found.itemSku !== line.itemSku ||
-      found.facilityCode !== line.facilityCode ||
-      numberText(found.totalPrice) !== numberText(line.totalPrice) ||
-      numberText(found.sellingPrice) !== numberText(line.sellingPrice)
-    ) {
-      throw new WarehouseError(
-        "RECONCILIATION_REQUIRED",
-        "PROVIDER_ADOPTION_MISMATCH",
-      );
-    }
-    assertCustomFields(line.customFieldValues, found.customFieldValues);
+    if (!found) throw new UniwareComparisonError("saleOrderItems.code");
+    if (skuNames.get(text(found.itemSku).toLowerCase()) !== line.itemSku) throw new UniwareComparisonError("saleOrderItems.itemSku");
+    if (found.facilityCode !== line.facilityCode) throw new UniwareComparisonError("saleOrderItems.facilityCode");
+    if (numberText(found.totalPrice) !== numberText(line.totalPrice)) throw new UniwareComparisonError("saleOrderItems.totalPrice");
+    if (numberText(found.sellingPrice) !== numberText(line.sellingPrice)) throw new UniwareComparisonError("saleOrderItems.sellingPrice");
+    if (!commentOnOrder) assertCustomFields(line.customFieldValues, found.customFieldValues);
   }
   const addresses = expected.addresses;
   if (
     !Array.isArray(addresses) || !addresses.length ||
     !Array.isArray(dto.addresses)
   ) {
-    throw new WarehouseError(
-      "RECONCILIATION_REQUIRED",
-      "PROVIDER_ADOPTION_MISMATCH",
-    );
+    throw new UniwareComparisonError("addresses");
   }
   const keys = [
     "name",
@@ -247,20 +302,29 @@ function verifiedCreate(
       !dto.addresses.some((candidate: unknown) => {
         const got = object(candidate);
         return keys.every((k) =>
-          String(got[k] ?? "") === String(address[k] ?? "")
+          ["name", "addressLine1", "phone", "email"].includes(k)
+            ? piiEqual(address[k], got[k], "addresses." + k)
+            // Scott's GST code AD is returned as AP by Uniware for
+            // Andhra Pradesh. Keep city, PIN and country checks exact.
+            : (k === "state" && address.country === "IN" &&
+              address.state === "AD" && got.state === "AP") ||
+              String(got[k] ?? "") === String(address[k] ?? "")
         );
       })
     ) {
-      throw new WarehouseError(
-        "RECONCILIATION_REQUIRED",
-        "PROVIDER_ADOPTION_MISMATCH",
-      );
+      throw new UniwareComparisonError("addresses");
     }
   }
-  return observed;
+  return { ...observed, proof: { ...observed.proof,
+    timestamp_precision: "seconds",
+    ...(orderContact ? { customer_basis: "order_contact" } : {}),
+    ...(roundedPickup ? { pickup_rounding_ms: 1 } : {}),
+    ...(commentOnOrder ? { piece_comment_source: "verified_order_comment" } : {}),
+    ...(maskedFields.size ? { masked_fields: [...maskedFields].sort(), pii_values_verified: false } : {}),
+  } };
 }
 function assertCreate(intent: WarehouseIntent) {
-  fields(intent.payload, ["saleOrder"]);
+  fields(intent.payload, ["saleOrder", "customer_basis"]);
   const p = object(intent.payload.saleOrder);
   if (
     p.code !== intent.order_code || p.displayOrderCode !== intent.order_code ||
@@ -270,7 +334,27 @@ function assertCreate(intent: WarehouseIntent) {
   ) throw new WarehouseError("REJECTED", "WAREHOUSE_CONTRACT_INVALID");
   uniwarePayload(p);
   identifier(p.code);
-  identifier(p.customerCode);
+  // Only the database can issue this marker after a definitive rejection
+  // of a separate customer record. It never goes on the wire to Uniware.
+  if (Object.hasOwn(intent.payload, "customer_basis")) {
+    const address = object(p.addresses[0]);
+    if (
+      intent.payload.customer_basis !== "order_contact" || intent.operation !== "submit" ||
+      intent.purpose !== undefined || Object.hasOwn(p, "customerCode") ||
+      p.channel !== "Custom" || !p.displayOrderDateTime || !p.fulfillmentTat ||
+      p.addresses.length !== 1 || address.id == null || address.country !== "IN" ||
+      !/^[0-9]{6}$/.test(address.pincode) ||
+      !/^[0-9]{10}$/.test(p.notificationMobile) ||
+      !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(p.notificationEmail) ||
+      address.name !== p.customerName || address.phone !== p.notificationMobile ||
+      address.email !== p.notificationEmail ||
+      [address.name, address.addressLine1, address.city, address.state].some(
+        (value) => typeof value !== "string" || !value.trim(),
+      )
+    ) throw new WarehouseError("REJECTED", "WAREHOUSE_CONTRACT_INVALID");
+  } else {
+    identifier(p.customerCode);
+  }
   const seen = new Set<string>();
   for (const raw of p.saleOrderItems) {
     const line = object(raw), code = identifier(line.code);
@@ -283,6 +367,19 @@ function assertCreate(intent: WarehouseIntent) {
     numberText(line.sellingPrice);
   }
   return p;
+}
+/** Uniware's date fields use millisecond ISO-8601 instants. PostgreSQL JSON
+ * preserves microseconds and offsets, which its request date parser need not
+ * accept. Normalize only the transport representation; frozen order identity,
+ * prices and delivery instant remain unchanged. */
+export function uniwareCreatePayload(intent: WarehouseIntent) {
+  const saleOrder = { ...assertCreate(intent) };
+  for (const key of ["displayOrderDateTime", "fulfillmentTat"]) {
+    if (saleOrder[key] !== undefined) {
+      saleOrder[key] = new Date(String(saleOrder[key])).toISOString();
+    }
+  }
+  return { saleOrder };
 }
 export function unicommerceWarehouse(
   config: UniwareConfig,
@@ -377,7 +474,11 @@ export function unicommerceWarehouse(
           Facility: facility,
         },
         body: JSON.stringify(body),
-      }, signal);
+      }, signal,
+        // A 1,000-piece sale order exceeds the default 2 MiB. Keep a
+        // separate bounded budget only for the detailed order read.
+        readOnly && path === "/services/rest/v1/oms/saleorder/get"
+          ? 12 * 1024 * 1024 : undefined);
     const access = await token(signal);
     if (!readOnly) beforeWrite?.();
     let r = await send(access);
@@ -511,13 +612,17 @@ export function unicommerceWarehouse(
               "PROVIDER_ORDER_NOT_FOUND",
             );
           }
-          return { code: "OBSERVED", ...projection(dto, intent) };
+          // Some archived Rails orders have over 4,000 pieces. Only the
+          // read-only archive inspection has the larger bound.
+          const archive = !config.writesEnabled && intent.operation === "inspect" &&
+            intent.request_key.startsWith("archive_") && intent.order_code?.startsWith("P-");
+          return { code: "OBSERVED", ...projection(dto, intent, archive ? 5000 : 2000) };
         }
         if (intent.operation === "submit") {
-          assertCreate(intent);
+          const payload = uniwareCreatePayload(intent);
           const existing = await get(intent, signal, String(intent.order_code));
           if (existing) {
-            const verified = verifiedCreate(existing, intent.payload, intent);
+            const verified = verifyUniwareOrderRead(existing, intent.payload, intent);
             return {
               code: "CONFIRMED",
               ...verified,
@@ -532,7 +637,7 @@ export function unicommerceWarehouse(
           }
           const created = await api(
             "/services/rest/v1/oms/saleOrder/create",
-            intent.payload,
+            payload,
             intent.facility_code,
             signal,
             false,
@@ -551,7 +656,7 @@ export function unicommerceWarehouse(
             }
             return {
               code: "CONFIRMED",
-              ...verifiedCreate(dto, intent.payload, intent),
+              ...verifyUniwareOrderRead(dto, intent.payload, intent),
             };
           }
           success(created);
@@ -565,7 +670,7 @@ export function unicommerceWarehouse(
           }
           return {
             code: "CONFIRMED",
-            ...verifiedCreate(dto, intent.payload, intent),
+            ...verifyUniwareOrderRead(dto, intent.payload, intent),
           };
         }
         if (intent.operation === "cancel") {

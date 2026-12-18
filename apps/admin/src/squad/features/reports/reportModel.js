@@ -52,8 +52,4 @@ export function signedDownloadUrl(value, expectedOrigin) {
   if (url.protocol !== 'https:' || url.username || url.password || expectedOrigin && (url.origin !== new URL(expectedOrigin).origin || !/^\/storage\/v1\/object\/sign\/(squad-documents|canto-media)\//.test(url.pathname)) || url.pathname.includes('\\')) throw new Error('The download link is not secure. Request a new link.');
   return url.href;
 }
-export function csvCell(value) {
-  const raw = value == null ? '' : String(value);
-  const safe = /^(?:[=+@\-\t\r]|\s+[=+@\-])/.test(raw) ? "'" + raw : raw;
-  return '"' + safe.replaceAll('"', '""') + '"';
-}
+export { csvCell } from '@canto/shared/sales-export';

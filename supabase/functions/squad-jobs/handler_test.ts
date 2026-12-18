@@ -88,3 +88,21 @@ Deno.test('maintenance independently attempts both fixed schedules despite one f
  try{await scheduledMaintenance(async(name,args)=>{calls.push(name);if(name==='squad_weekly_tailor_heartbeat'){assert(args.p_limit===25);throw new Error('private');}assert(name==='squad_warehouse_heartbeat'&&Object.keys(args).length===0);return{state:'disabled'};});}catch(error){rejected=error instanceof Error&&error.message==='maintenance_unconfirmed';}
  assert(rejected&&calls.join(',')==='squad_weekly_tailor_heartbeat,squad_warehouse_heartbeat');
 });
+Deno.test('catalogue wake uses the scoped queue without unrelated maintenance',async()=>{
+ let maintenance=0,claimed=0,rendered=0;
+ const rpc:Rpc=async(name,args)=>{assert(name==='squad_catalogue_claim'&&Object.keys(args).length===0);claimed++;return{paused:false,jobs:claimed===1?[{id:'catalogue',lease_token:'private',handler:'document_render'}]:[]}};
+ const run=async(job:{id:string;lease_token:string})=>{rendered++;return{id:job.id,state:'done'}};
+ const h=createHandler(secret,rpc,undefined,undefined,undefined,undefined,{run,mail:run,remove:async()=>{}},undefined,{heartbeat:async()=>{maintenance++}});
+ const response=await h(request({limit:5},secret,'/functions/v1/squad-jobs/catalogues'));assert(response.status===200&&rendered===1&&claimed===2&&maintenance===0);
+});
+
+Deno.test('fast queue path never repeats minute maintenance and requires authentication',async()=>{
+ let maintenance=0,claims=0;
+ const handler=createHandler(secret,async()=>{claims++;return{jobs:[],paused:false}},
+  undefined,undefined,undefined,undefined,undefined,undefined,{heartbeat:async()=>{maintenance++}});
+ const path='/functions/v1/squad-jobs/work';
+ assert((await handler(request({},'wrong',path))).status===401);
+ assert((await handler(request({},secret,path))).status===200);
+ assert((await handler(request())).status===200);
+ assert(claims===2&&maintenance===1);
+});

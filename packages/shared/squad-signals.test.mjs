@@ -117,3 +117,11 @@ test('document download grants are cancellable reads, including post-picker reau
  let resolve;const late=new AbortController(),client=createSquadClient({schema:()=>({}),functions:{invoke:()=>new Promise(r=>resolve=r)}});
  const pending=client.withSignal(late.signal).downloadDocument('doc-123');late.abort();resolve({data:{url:'not-published'},error:null});await assert.rejects(pending,{name:'AbortError'});
 });
+
+test('checkout status is an abortable, exact quote and key lookup',async()=>{
+ const {sdk,calls}=transport(),ac=new AbortController();
+ const response=sdk.withSignal(ac.signal).checkoutQuoteStatus('quote','key','281','2:1');
+ assert.equal(calls[0].name,'v1_checkout_quote_status');
+ assert.deepEqual(calls[0].args,{p_quote_id:'quote',p_key:'key',p_customer_id:'281',p_version:'2:1'});
+ assert.equal(calls[0].signal,ac.signal);calls[0].resolve({data:{state:'unknown'}});assert.deepEqual(await response,{state:'unknown'});
+});

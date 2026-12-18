@@ -20,7 +20,7 @@ try {
   await page.goto(url);
   await page.waitForSelector('#login-email');
   await page.type('#login-email', fixture.email);
-  await page.type('#login-password', fixture.password);
+  await page.click('button[type=submit]');await page.waitForSelector('#login-password:enabled');await page.type('#login-password', fixture.password);
   await page.click('button[type=submit]');
   await page.waitForFunction(() => [...document.querySelectorAll('button')].some(b => b.innerText === 'Masters'), { timeout: 60000 });
   await page.evaluate(() => [...document.querySelectorAll('button')].find(b => b.innerText === 'Masters').click());
