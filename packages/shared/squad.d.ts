@@ -374,6 +374,13 @@ export function createSquadClient(supabase: RpcTransport): Readonly<{
   job(id:string):Promise<BackgroundJob & {recent_attempts:JobAttempt[]}>;
   retryJob(id:string,reason:string,command:Command):Promise<BackgroundJob>;
   audit(filters?:{kind?:string;entityId?:EntityId},page?:PageRequest):Promise<Page<AuditEntry>>;
+  discoverLogin(email:string,surface:'native'|'web'):Promise<{next:'sign_in'|'not_found'|'code_only'|'get_help'|'staff'}>;
+  requestLoginCode(email:string,requestId:string):Promise<{accepted:true;retry_after:number}>;
+  verifyLoginCode(email:string,code:string):Promise<void>;
+  verifyLoginLink(ticket:string):Promise<void>;
+  completeResetLink(ticket:string,password:string,requestId:string):Promise<{completed:true}>;
+  sendCustomerAccessEmail(customerId:string,purpose:'login'|'reset',requestId:string):Promise<AccessEmailReceipt>;
+  customerAccessEmailStatus(receiptId:string):Promise<AccessEmailReceipt>;
   discoverAccount(email:string):Promise<{next:'sign_in'|'register'}>;
   requestRegistration(email:string,profile:RegistrationProfile,requestId:string):Promise<AccountProofRequest>;
   completeRegistration(proof:AccountProof):Promise<AccountProofResult>;
@@ -602,3 +609,5 @@ export type CustomPriceScenario = {quantity:number;sample?:boolean} & ({configur
 export interface CustomPricePreviewRequest {customer_id?:EntityId;scenarios:CustomPriceScenario[];include_volume?:boolean}
 export interface CustomVolumePrice {quantity:number;unit_price:string;branding_unit_price:string;sample_rate_applied:boolean;rate_available:boolean;subtotal:string;branding_total:string;total:string}
 export interface CustomPricePreview {purpose:'custom_price_preview';currency:'INR';tax_included:false;context:QuoteCalculation['context'];pricing_version:string;scenarios:{index:number;selection:CustomPriceScenario;prices:CustomVolumePrice[];preset_version:string|null;preset_reuse_fingerprint:string|null}[]}
+
+export interface AccessEmailReceipt {receipt_id:string;state:'queued'|'accepted'|'failed'|'unavailable'|'limited';retry_after?:number}

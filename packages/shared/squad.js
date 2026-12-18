@@ -49,6 +49,7 @@ export function createSquadClient(supabase, options = {}) {
     if(data&&typeof data==='object'&&['v1_home_catalog','v1_catalog_options','v1_category_brands','v1_rmp_search','v1_banners_list','v1_presets_list'].includes(name))Object.defineProperty(data,'__scottQuery',{value:{name,args},configurable:true});
     return data;
   }
+  let discoveryCooldown;
   async function account(path, body) {
     if(readSignal){if(!['media/grants','media/manifest','documents/download'].includes(path))throw new TypeError('Commands cannot run through a signal-bound read client.');checkAborted(readSignal);}
     const {data,error}=await supabase.functions.invoke(`squad-account/${path}`,{body,...(readSignal?{signal:readSignal}:{})});
@@ -58,8 +59,42 @@ export function createSquadClient(supabase, options = {}) {
       try { code=(await error.context.clone().json()).error || code; } catch { /* Network errors have no HTTP body. */ }
       throw new SquadError({code:code||"TRANSPORT_ERROR",message:"The account request could not be completed."});
     }
-    if(!['media/grants','media/manifest','documents/download'].includes(path))changed();
+    if(!['media/grants','media/manifest','documents/download','users/access-email/status','login/request','login/verify'].includes(path))changed();
     return data;
+  }
+  async function discover(email,surface) {
+      const address=email.trim().toLowerCase();
+      if(discoveryCooldown && Date.now()>=discoveryCooldown.until)discoveryCooldown=undefined;
+      if(discoveryCooldown?.address===address)throw new SquadError({code:'DISCOVERY_LIMIT'});
+      const abort=new AbortController(),timer=setTimeout(()=>abort.abort(),10000);
+      let response;
+      try {
+        response=await supabase.functions.invoke('squad-auth-discover',{body:{email,surface},signal:abort.signal});
+      } catch {
+        throw new SquadError({code:abort.signal.aborted?'DISCOVERY_TIMEOUT':'DISCOVERY_NETWORK'});
+      } finally {clearTimeout(timer)}
+      const {data,error}=response;
+      if(error?.context?.status===429){
+        const now=Date.now();
+        const retry=error.context.headers?.get?.('retry-after')?.trim();
+        const ms=retry && /^\d+$/.test(retry)?Number(retry)*1000:Date.parse(retry||'')-now;
+        discoveryCooldown={address,until:now+(Number.isFinite(ms)&&ms>0?ms:60000)};
+        throw new SquadError({code:'DISCOVERY_LIMIT'});
+      }
+      if(abort.signal.aborted)throw new SquadError({code:'DISCOVERY_TIMEOUT'});
+      if(error?.name==='FunctionsFetchError')throw new SquadError({code:'DISCOVERY_NETWORK'});
+      if(error || !data || !(surface?['sign_in','code_only','not_found','get_help','staff']:['sign_in','register']).includes(data.next))throw new SquadError({code:'DISCOVERY_UNAVAILABLE',message:'Please try again.'});
+      return {next:data.next};
+  }
+  async function login(body) {
+    const current=await supabase.auth.getSession();
+    if(current.error || current.data.session)throw new SquadError({code:'ACCOUNT_REQUEST_CONFLICT'});
+    const result=await account('login/verify',body);
+    if(!result?.access_token||!result.refresh_token)throw new SquadError({code:'INVALID_OR_EXPIRED_CODE'});
+    const before=await supabase.auth.getSession();
+    if(before.error||before.data.session)throw new SquadError({code:'ACCOUNT_REQUEST_CONFLICT'});
+    const installed=await supabase.auth.setSession({access_token:result.access_token,refresh_token:result.refresh_token});
+    if(installed.error||!installed.data.session)throw new SquadError({code:'SESSION_REQUIRED'});
   }
   async function mediaRead(path,references,settings={}) {
     if(path==='media/manifest'&&!features.manifest)path='media/grants';
@@ -77,13 +112,14 @@ export function createSquadClient(supabase, options = {}) {
     subscribeMutations: listener => {mutations.add(listener);return()=>mutations.delete(listener);},
     /** A new immutable client for this query only; the original remains unbound. */
     withSignal: (signal) => {if(!(signal instanceof AbortSignal))throw new TypeError('A query AbortSignal is required.');return createSquadClient(supabase,{readSignal:signal,mutations,features});},
-    discoverAccount: async (email) => {
-      const abort=new AbortController(),timer=setTimeout(()=>abort.abort(),10000);
-      let response;try{response=await supabase.functions.invoke('squad-auth-discover',{body:{email},signal:abort.signal});}finally{clearTimeout(timer)}
-      const {data,error}=response;
-      if(error || !data || !['sign_in','register'].includes(data.next))throw new SquadError({code:'DISCOVERY_UNAVAILABLE',message:'Please try again.'});
-      return {next:data.next};
-    },
+    discoverAccount: email=>discover(email),
+    discoverLogin: (email,surface)=>discover(email,surface),
+    requestLoginCode: (email,requestId)=>account('login/request',{email,request_id:requestId}),
+    verifyLoginCode: (email,code)=>login({email,code}),
+    verifyLoginLink: ticket=>login({ticket}),
+    completeResetLink: (ticket,password,requestId)=>account('recovery/link-complete',{ticket,password,request_id:requestId}),
+    sendCustomerAccessEmail: (customerId,purpose,requestId)=>account('users/access-email',{customer_id:customerId,purpose,request_id:requestId}),
+    customerAccessEmailStatus: receiptId=>account('users/access-email/status',{receipt_id:receiptId}),
     requestRegistration: (email,profile,requestId) => account("register",{action:"request",request_id:requestId,email,profile}),
     completeRegistration: (proof) => account("register",{action:"complete",request_id:proof.requestId,email:proof.email,code:proof.code,password:proof.password}),
     requestConfirmation: (email,requestId) => account("confirm",{action:"request",request_id:requestId,email}),
