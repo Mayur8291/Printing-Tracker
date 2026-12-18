@@ -670,6 +670,70 @@ Deno.test("Uniware first submit performs lookup, one create and verified read; c
   );
   assert(f.calls[2].url.endsWith("/saleOrder/create"));
 });
+function contactFixture() {
+  const { customerCode: _code, ...rest } = saleOrder;
+  const original = {
+    ...rest,
+    notificationEmail: address.email,
+    notificationMobile: address.phone,
+    displayOrderDateTime: "2026-12-17T04:52:23Z",
+    fulfillmentTat: "2026-12-17T07:29:59Z",
+  };
+  const intent = {
+    ...uniIntent,
+    payload: { saleOrder: original, customer_basis: "order_contact" },
+  };
+  const observed = {
+    ...dto, ...original, customerCode: null, saleOrderItems: dto.saleOrderItems,
+    displayOrderDateTime: Date.parse(original.displayOrderDateTime),
+    fulfillmentTat: Date.parse(original.fulfillmentTat),
+  };
+  return { intent, original, observed };
+}
+Deno.test("Uniware contact order sends only original order, verifies it and never creates on replay", async () => {
+  const { intent, observed } = contactFixture();
+  const f = uni([json(notFound), json({ successful: true }),
+    json({ successful: true, saleOrderDTO: observed })]);
+  const r = await f.adapter.run(intent, signal());
+  assert(r.code === "CONFIRMED" && r.proof?.customer_basis === "order_contact");
+  const sent = JSON.parse(String(f.calls[2].init.body));
+  assert(f.calls[2].url.endsWith("/saleOrder/create") && f.calls.length === 4);
+  assert(Object.keys(sent).length === 1 && !("customerCode" in sent.saleOrder));
+  assert(sent.saleOrder.notificationEmail === address.email && sent.saleOrder.code === saleOrder.code);
+  const replay = uni([json({ successful: true, saleOrderDTO: { ...observed, customerCode: "" } })]);
+  const adopted = await replay.adapter.run({ ...intent, attempted: true }, signal());
+  assert(adopted.code === "CONFIRMED" && replay.calls.length === 2);
+  const missing = uni([json(notFound)]);
+  await fails(() => missing.adapter.run({ ...intent, attempted: true }, signal()), "PROVIDER_CREATE_UNCERTAIN");
+  assert(missing.calls.length === 2);
+});
+Deno.test("Uniware customer code can only be omitted with complete, consistent marked contact", async () => {
+  const { intent, original } = contactFixture();
+  for (const payload of [
+    { saleOrder: original },
+    { ...intent.payload, customer_basis: "unknown" },
+    { ...intent.payload, saleOrder: { ...original, customerCode: "S-2" } },
+    { ...intent.payload, saleOrder: { ...original, notificationMobile: "9000000001" } },
+    { ...intent.payload, saleOrder: { ...original, addresses: [{ ...address, city: "" }] } },
+    { ...intent.payload, saleOrder: { ...original, fulfillmentTat: undefined } },
+  ]) {
+    const f = uni([]);
+    await fails(() => f.adapter.run({ ...intent, payload }, signal()), "WAREHOUSE_CONTRACT_INVALID");
+    assert(!f.calls.some((c) => c.url.includes("/saleOrder/")));
+  }
+});
+Deno.test("Uniware contact order refuses a conflicting account, recipient or postal code", async () => {
+  const { intent, observed } = contactFixture();
+  for (const change of [
+    { customerCode: "P-123" },
+    { notificationEmail: "other@example.invalid" },
+    { addresses: [{ ...address, pincode: "560002" }] },
+  ]) {
+    const f = uni([json({ successful: true, saleOrderDTO: { ...observed, ...change } })]);
+    await fails(() => f.adapter.run(intent, signal()), "PROVIDER_ADOPTION_MISMATCH");
+    assert(f.calls.length === 2);
+  }
+});
 Deno.test("Uniware proven existing order is adopted without create, with decimal-normalized prices", async () => {
   const existing = {
       ...dto,
@@ -1350,4 +1414,27 @@ Deno.test("Uniware negative attempt proof covers preflight failures only, never 
         e.result().proof?.mutation_attempted === false,
     );
   }
+});
+
+Deno.test("Uniware permits 5000 pieces only for read-only P-series archive inspection", async () => {
+  const inspect = async (count: number, writesEnabled = false, order = "P-123", prefix = "archive_", operation: "inspect" | "reconcile" = "inspect") => {
+    const saleOrderItems = Array.from({ length: count }, (_, i) => ({
+      ...dto.saleOrderItems[0], code: order + "-" + i,
+    }));
+    const f = uni([json({ successful: true, saleOrderDTO: { ...dto, code: order, saleOrderItems } })], { writesEnabled });
+    return await f.adapter.run({
+      ...uniIntent, operation, request_key: prefix + id, payload: {},
+      order_code: order, provider_order_id: order,
+    }, signal());
+  };
+  const archived = await inspect(5000);
+  assert(archived.code === "OBSERVED" && (archived.proof?.items as unknown[]).length === 5000);
+  assert((await inspect(2000, true, "S-1", "warehouse_")).code === "OBSERVED");
+  for (const blocked of [
+    () => inspect(5001),
+    () => inspect(2001, true),
+    () => inspect(2001, false, "S-1"),
+    () => inspect(2001, false, "P-123", "warehouse_"),
+    () => inspect(2001, false, "P-123", "archive_", "reconcile"),
+  ]) await fails(blocked, "PROVIDER_IDENTITY_MISMATCH");
 });

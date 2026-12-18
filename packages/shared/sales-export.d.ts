@@ -1,0 +1,11 @@
+import type {createSquadClient, ReportPeriodRequest, SalesReportFilters, SalesReportKind} from './squad';
+type Progress = {rows:number;bytes:number;complete:boolean};
+type State = Progress & {kind:SalesReportKind;period:ReportPeriodRequest;filters:SalesReportFilters;chunks:string[]};
+export const EXPORT_LIMITS: Readonly<{pageSize:number;maxRows:number;maxBytes:number}>;
+export function csvCell(value:unknown):string;
+export function exportColumns(kind:SalesReportKind):Array<{key:string;label:string;value:(row:any)=>unknown}>;
+export function newExportState(kind:SalesReportKind,period:ReportPeriodRequest,filters:SalesReportFilters,options?:{salesNumbersOnly?:boolean}):State;
+type Options = {signal?:AbortSignal;isCurrent?:()=>boolean;onProgress?:(progress:Progress)=>void;limits?:typeof EXPORT_LIMITS};
+type Client = Pick<ReturnType<typeof createSquadClient>,'salesReport'>;
+export function continueSalesExport(client:Client,state:State,options:Options & {format:'text'}):Promise<string>;
+export function continueSalesExport(client:Client,state:State,options?:Options & {format?:'blob'}):Promise<Blob>;

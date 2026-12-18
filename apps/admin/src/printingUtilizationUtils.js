@@ -49,6 +49,17 @@ export function formatPcsFused(value) {
   return n.toLocaleString(undefined, { maximumFractionDigits: 0 });
 }
 
+/**
+ * True when metres is larger than pcs fused. Real entries run roughly 1-80 pcs per metre; the
+ * four production entries with metres and pcs typed into each other's boxes all had metres > pcs.
+ */
+export function printingUtilizationLooksSwapped(printingMetres, pcsFused) {
+  const metres = Number(printingMetres);
+  const pcs = Number(pcsFused);
+  if (!Number.isFinite(metres) || !Number.isFinite(pcs) || metres <= 0 || pcs <= 0) return false;
+  return metres > pcs;
+}
+
 export async function fetchPrintingUtilizationEntries(limit = 500) {
   const { data, error } = await supabase
     .from("printing_utilization_entries")

@@ -13,6 +13,7 @@ export const DASHBOARD_SIDEBAR_MAIN = [
   PRINTING_ORDERS_TAB,
   { id: "billing", label: "Billing" },
   { id: "dispatch", label: "Dispatch" },
+  { id: "reception", label: "Reception" },
   { id: "inventory", label: "Inventory" },
   { id: "purchase_order", label: "Purchase Order" },
   { id: "regular", label: "Ready Stock Order" },
@@ -29,7 +30,7 @@ export const DASHBOARD_SIDEBAR_MAIN = [
 export const DASHBOARD_SIDEBAR_MAIN_SECTIONS = [
   {
     label: "Workspace",
-    ids: ["home", "goals", "printing", "billing", "dispatch"]
+    ids: ["home", "goals", "printing", "billing", "dispatch", "reception"]
   },
   {
     label: "Inventory",

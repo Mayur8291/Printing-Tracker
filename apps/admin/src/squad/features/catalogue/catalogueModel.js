@@ -1,4 +1,5 @@
-export function positiveQuantity(value){const n=Number(value);if(!Number.isSafeInteger(n)||n<1||n>100000)throw new Error('Enter a whole quantity between 1 and 100,000.');return n;}
+import { positiveQuantity } from '@canto/shared/order-amendment';
+export { positiveQuantity };
 export function customLine(configuration,quantities,sample,brandings=[]){
  for(const key of ['base_product_id','fabric_id','fabric_color_id','category_id'])if(!configuration[key])throw new Error('Choose a product, category, fabric and fabric color.');
  const values=Object.entries(quantities).filter(([,v])=>v!==''&&Number(v)!==0).map(([size_id,v])=>({size_id,quantity:positiveQuantity(v)}));

@@ -57,6 +57,17 @@ Deno.test("probe transport diagnostics use fixed categories and never return pro
   assert(result.requests?.[0].stage === "authentication" && result.requests[0].failure === "dns");
   assert(!JSON.stringify(result).includes("sensitive-provider-host") && !JSON.stringify(result).includes("private-key"));
 });
+Deno.test("read-only probe exposes bounded numeric SKU rejection evidence without provider text", async () => {
+  const check = warehouseReadCheck(k => values[k], async input => {
+    if (new URL(String(input)).pathname === "/oauth/token") return new Response(JSON.stringify({access_token:"private_access",expires_in:3600}));
+    return new Response(JSON.stringify({successful:false, errors:[{code:10006,fieldName:"private_field",description:"private_customer",message:"private_token",errorParams:{email:"private_email"}}]}), {status:400});
+  });
+  const result = await check(["SKU"]);
+  assert(result.facilities?.[0].http_status === 400);
+  assert(JSON.stringify(result.facilities?.[0].error_codes) === "[10006]");
+  assert(!JSON.stringify(result).includes("private_"));
+  assert(result.writes === 0);
+});
 Deno.test("explicit legacy auth matches Rails query grant without leaking it into health evidence", async () => {
   let calls = 0;
   const config = { ...values, SQUAD_UNIWARE_AUTH_STYLE: "legacy_query" };
@@ -135,4 +146,28 @@ Deno.test("warehouse-check route authenticates first and cannot trigger queue ma
   assert((await h(request({ skus: ["SKU"] }, "wrong"))).status === 401 && !checks);
   for (const body of [{ skus: ["SKU"], operation: "submit" }, { skus: ["SKU"], facility: "arbitrary" }, { skus: ["SKU"], order_code:"../secret" }, { skus: ["SKU"], order_code:3 }, { skus: [] }, { skus: [1] }, { skus: ["SKU", "SKU"] }, { skus: ["x".repeat(5000)] }]) assert((await h(request(body))).status === 400 && !checks);
   assert((await h(request({ skus: ["SKU"] }))).status === 200 && Number(checks) === 1);
+});
+Deno.test("service-only expected-order comparison diagnoses a field without a provider write or value disclosure", async () => {
+  const address={id:"1",name:"private_customer",addressLine1:"private_address",city:"City",state:"KA",country:"IN",pincode:"560001",phone:"9000000000",email:"private@example.invalid"};
+  const saleOrder={code:"S-100",displayOrderCode:"S-100",customerCode:"private_customer_code",channel:"Custom",cashOnDelivery:true,paymentInstrument:"CASH",addresses:[address],billingAddress:{referenceId:"1"},shippingAddress:{referenceId:"1"},saleOrderItems:[{code:"piece1",itemSku:"SKU",shippingMethodCode:"STD",giftWrap:false,facilityCode:"legacy_one_day",totalPrice:100,sellingPrice:100,prepaidAmount:0,discount:0,shippingCharges:0}]};
+  for(const mismatch of [false,true]) {
+    const calls:string[]=[];
+    const check=warehouseReadCheck(k=>values[k],async(input)=>{
+      const path=new URL(String(input)).pathname;calls.push(path);
+      if(path==='/oauth/token')return new Response(JSON.stringify({access_token:'private_access',expires_in:3600}));
+      if(path.endsWith('/inventorySnapshot/get'))return new Response(JSON.stringify({successful:true,inventorySnapshots:[]}));
+      assert(path.endsWith('/saleorder/get'));
+      return new Response(JSON.stringify({successful:true,saleOrderDTO:{...saleOrder,customerCode:mismatch?'different_private_customer':saleOrder.customerCode,cod:true,status:'CREATED',saleOrderItems:saleOrder.saleOrderItems.map(x=>({...x,statusCode:'UNFULFILLABLE'}))}}));
+    });
+    const result=await check(['SKU'],'S-100',{saleOrder});
+    const comparison=result.order_read?.comparison as Record<string,unknown>;
+    assert(comparison.matches===!mismatch);
+    if(mismatch)assert(comparison.field==='customerCode');
+    assert(result.writes===0&&calls.length===3&&!calls.some(x=>x.endsWith('/create')));
+    assert(!JSON.stringify(result).includes('private_'));
+  }
+  let calls=0;
+  const check=warehouseReadCheck(k=>values[k],()=>{calls++;throw new Error('unexpected HTTP')});
+  let rejected=false;try{await check(['SKU'],'S-other',{saleOrder})}catch{rejected=true}
+  assert(rejected&&calls===0);
 });

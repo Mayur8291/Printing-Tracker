@@ -107,6 +107,7 @@ Deno.test("staging exact one-message document capability permits approved alias 
     return {
       sendMail: async (content) => {
         sent++;
+        assert((content.from as { name: string }).name === "Scott One");
         assert((content.to as { address: string }).address === f.value.email);
         assert(
           content.messageId ===
@@ -210,7 +211,7 @@ Deno.test("price mail describes a price difference without claiming every change
   });
   assert(
     r.text.includes("100.50") && r.text.includes("125.75") &&
-      !r.text.includes("below") && r.subject.includes("requires review"),
+      r.text.includes("in Scott One.") && !r.text.includes("below") && r.subject.includes("requires review"),
   );
 });
 Deno.test("bulk result includes source counters without raw errors or arbitrary result fields", () => {
@@ -239,6 +240,7 @@ Deno.test("welcome preserves role and secure invitation guidance without credent
     data: { name: "Synthetic User", role: 10, password: "MUST_NOT_RENDER" },
   });
   assert(
+    r.subject === "Welcome to Scott One" && r.text.includes("in Scott One") &&
     r.text.includes("Dealer") && r.text.includes("verification code") &&
       !r.text.includes("MUST_NOT_RENDER"),
   );

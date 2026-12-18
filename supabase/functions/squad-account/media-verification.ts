@@ -37,7 +37,7 @@ export function validateSvg(bytes:Uint8Array){
  }
 }
 /** Bounded streaming SHA256; only SVG (<=5MB) needs a complete parse buffer. */
-export async function verifyMedia(body:ReadableStream<Uint8Array>,expectedBytes:number,mime:string):Promise<{sha256:string;bytes:number;content_type:string}>{
+export async function verifyMedia(body:ReadableStream<Uint8Array>,expectedBytes:number,mime:string,allowDoc=false):Promise<{sha256:string;bytes:number;content_type:string}>{
  if(!Number.isSafeInteger(expectedBytes)||expectedBytes<1||expectedBytes>104857600)throw new InvalidMedia();
  const reader=body.getReader(),hash=createHash('sha256'),svg:Uint8Array[]=[];let bytes=0,head=new Uint8Array(0),tail=new Uint8Array(0);
  try{while(true){const {value,done}=await reader.read();if(done)break;bytes+=value.byteLength;if(bytes>expectedBytes)throw new InvalidMedia();hash.update(value);
@@ -48,6 +48,9 @@ export async function verifyMedia(body:ReadableStream<Uint8Array>,expectedBytes:
  if(bytes!==expectedBytes)throw new InvalidMedia();
  let valid=false;
  switch(mime){
+  // This checks only the compound-file signature, not Word validity or safety.
+  // No DOC parser or renderer runs; acceptance is limited to opaque embedding.
+  case'application/msword':valid=allowDoc&&bytes>=512&&bytes<=5242880&&equal(head,[0xd0,0xcf,0x11,0xe0,0xa1,0xb1,0x1a,0xe1]);break;
   // Reservation permits opaque bytes only for source-supported branding attachment
   // extensions. Their integrity is checked here; they are never parsed or previewed.
   case'application/octet-stream':valid=bytes<=26214400;break;

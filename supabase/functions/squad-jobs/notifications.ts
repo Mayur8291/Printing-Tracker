@@ -40,7 +40,11 @@ const enc=(value:unknown)=>b64(new TextEncoder().encode(JSON.stringify(value)));
 /** Fixed Google endpoints; no caller URL, registration list or provider options. */
 export function fcmPush(account:ServiceAccount|undefined,mode:'validate_only'|'deliver'='validate_only',request:typeof fetch=fetch,projectRef='scvojtvgnkmbupvyslmb'):Push{
  const environment=projectRef==='scvojtvgnkmbupvyslmb'?'staging':projectRef==='levwrmvqdntngeasrtnb'?'production':null;
- const deliveryMode=environment==='staging'?'validate_only':mode;
+ // Physical delivery needs an explicit 'deliver' AND a service account from this
+ // environment's own Firebase project. A shared/legacy account (e.g. production's
+ // in staging) therefore stays validation-only and can never reach real devices.
+ const ownFirebase=environment==='staging'?'scott-international-staging':environment==='production'?'scott-75a12':null;
+ const deliveryMode=mode==='deliver'&&!!ownFirebase&&account?.project_id===ownFirebase?'deliver':'validate_only';
  let cached:{value:string;until:number}|undefined,flight:Promise<string>|undefined,key:Promise<CryptoKey>|undefined;
  async function accessToken():Promise<string>{
   if(cached&&cached.until>Date.now()+60000)return cached.value;
@@ -63,11 +67,19 @@ export function fcmPush(account:ServiceAccount|undefined,mode:'validate_only'|'d
   let access:string;
   try{access=await accessToken();}catch(error){return error instanceof Error&&error.message==='provider_configuration'?'PROVIDER_CONFIGURATION':'PROVIDER_UNAVAILABLE';}
   const tag='squad-'+message.generation+'-'+message.notificationId;
+  const notification={title:device.platform==='ios'?'Scott International':'Scott One',body:'New activity is available in your account.'};
+  const expiration=String(Math.floor(Date.now()/1000)+300);
+  // Keep account data behind the authenticated inbox. Request an ordinary
+  // visible Apple alert, respecting the device's sound and Focus settings.
+  const apns=device.platform==='ios'
+   ? {headers:{'apns-push-type':'alert','apns-priority':'10','apns-collapse-id':tag,'apns-expiration':expiration},
+      payload:{aps:{alert:notification,sound:'scott_scissors_v1.wav'}}}
+   : {headers:{'apns-collapse-id':tag,'apns-expiration':expiration}};
   try{
    const response=await request(`https://fcm.googleapis.com/v1/projects/${account.project_id}/messages:send`,{method:'POST',headers:{Authorization:`Bearer ${access}`,'Content-Type':'application/json'},signal:AbortSignal.timeout(8000),body:JSON.stringify({validate_only:deliveryMode==='validate_only',message:{token:device.token,
-    notification:{title:'Scott One',body:'New activity is available in your account.'},
+    notification,
     data:{notification_id:message.notificationId,generation:message.generation,project_ref:projectRef,environment},
-    android:{ttl:'300s',notification:{tag}},apns:{headers:{'apns-collapse-id':tag,'apns-expiration':String(Math.floor(Date.now()/1000)+300)}},webpush:{notification:{tag}}}})});
+    android:{ttl:'300s',notification:{tag,sound:'scott_scissors_v1'}},apns,webpush:{notification:{tag}}}})});
    const body=await response.json().catch(()=>({}));
    if(response.ok)return deliveryMode==='validate_only'?'VALIDATED':'SENT';
    const codes=Array.isArray(body.error?.details)?body.error.details.filter((x:{'@type'?:string})=>x['@type']==='type.googleapis.com/google.firebase.fcm.v1.FcmError').map((x:{errorCode?:string})=>x.errorCode):[];

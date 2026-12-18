@@ -1,6 +1,7 @@
 /** Warehouse effects are authorized and frozen by Postgres before HTTP. The
  * worker returns typed evidence; only the finish RPC changes business state. */
 import type { Rpc } from "./handler.ts";
+import { submissionStock } from "./submission-stock.ts";
 import { dashboardWarehouse } from "./warehouse-dashboard.ts";
 import { unicommerceWarehouse } from "./warehouse-unicommerce.ts";
 import {
@@ -26,10 +27,8 @@ export function warehouseWorker(
     if (prepared.state !== "prepared") return prepared as JobResult;
     const intent = prepared as WarehouseIntent,
       controller = new AbortController();
-    const timer = setTimeout(
-      () => controller.abort(new Error("provider_deadline")),
-      Math.min(35000, Math.max(1, deadlineMs)),
-    );
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let availability: Awaited<ReturnType<typeof submissionStock>> | undefined;
     let result: WarehouseResult;
     try {
       const adapter = Object.hasOwn(adapters, intent.provider)
@@ -38,6 +37,15 @@ export function warehouseWorker(
       if (!adapter) {
         throw new WarehouseError("REJECTED", "WAREHOUSE_NOT_CONFIGURED");
       }
+      // Keep the original write deadline intact. An advisory read can never
+      // cancel the order, claim a second job or trigger a second write.
+      if (intent.provider === "unicommerce" && intent.operation === "submit" && !intent.attempted) {
+        availability = await submissionStock(intent, adapter);
+      }
+      timer = setTimeout(
+        () => controller.abort(new Error("provider_deadline")),
+        Math.min(35000, Math.max(1, deadlineMs)),
+      );
       result = await adapter.run(intent, controller.signal);
     } catch (error) {
       result = error instanceof WarehouseError ? error.result() : {
@@ -46,13 +54,15 @@ export function warehouseWorker(
         retry_after_seconds: 60,
       };
     } finally {
-      clearTimeout(timer);
+      if (timer !== undefined) clearTimeout(timer);
     }
     // Never catch a lost finish response and issue a second, contradictory finish.
     // The lease recovers and provider reconciliation precedes the next write.
     return await rpc("squad_warehouse_finish", {
       ...args,
-      p_result: result,
+      p_result: availability && result.code === "CONFIRMED" && result.proof?.source !== "verified_order_lookup"
+        ? { ...result, stock_at_submission: availability }
+        : result,
     }) as JobResult;
   };
 }

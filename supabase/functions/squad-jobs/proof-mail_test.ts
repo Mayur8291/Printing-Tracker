@@ -1,7 +1,26 @@
-import {proofMessage,proofMailer,type ProofPurpose,type ProofMailTransportFactory} from '../_shared/squad-mail.ts';
+import {mailSender,proofMessage,proofMailer,type ProofPurpose,type ProofMailTransportFactory} from '../_shared/squad-mail.ts';
+import nodemailer from 'npm:nodemailer@10.3.1';
 const assert=(value:unknown)=>{if(!value)throw new Error('assertion failed');};
 const base={projectRef:'scvojtvgnkmbupvyslmb',host:'smtp.invalid',port:2525,username:'fixture',password:'fixture',sender:'sender@squad.invalid'};
 const id='bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',email='squad-proof@mailinator.com';
+Deno.test('configured sender mailbox produces a bare SMTP envelope address',async()=>{
+ for(const sender of ['sender@squad.invalid','Scott One <sender@squad.invalid>','"Scott, One" <sender@squad.invalid>']){
+  const factory:ProofMailTransportFactory=()=>({close(){},async sendMail(message){
+   const result=await nodemailer.createTransport({streamTransport:true,buffer:true}).sendMail(message);
+   assert(result.envelope.from==='sender@squad.invalid');
+   assert(result.envelope.to.length===1&&result.envelope.to[0]===email);
+   return {accepted:[email],rejected:[]};
+  }});
+  await proofMailer({...base,sender,allowedRecipients:[email]},factory)(id,email,'register','12345678');
+ }
+});
+Deno.test('invalid or multiple configured senders never open SMTP',async()=>{
+ let opened=0;const factory:ProofMailTransportFactory=()=>{opened++;throw new Error('unexpected SMTP');};
+ for(const sender of ['Scott One','a@example.com, b@example.com','Scott <a@example.com>\r\nBcc: b@example.com','Team: a@example.com;']){
+  let failed=false;try{await proofMailer({...base,sender,allowedRecipients:[email]},factory)(id,email,'register','12345678');}catch(error){failed=error instanceof Error&&error.message==='mail_sender_invalid';}assert(failed);
+ }
+ assert(opened===0);
+});
 async function denied(send:ReturnType<typeof proofMailer>,recipient=email,purpose:ProofPurpose='register'){try{await send(id,recipient,purpose,'12345678');throw new Error('accepted');}catch(error){assert(error instanceof Error&&error.message==='mail_recipient_not_enabled');}}
 Deno.test('proof mail staging requires explicit Mailinator allowlist for all purposes',async()=>{
  let transports=0;const factory:ProofMailTransportFactory=()=>{transports++;throw new Error('unexpected SMTP');};
@@ -50,4 +69,18 @@ Deno.test('invitation proof includes the exact request ID required by the guest 
  const invitation=proofMessage(id,email,'invite','12345678');
  assert(invitation.text.includes(`Invitation request ID: ${id}`));
  for(const purpose of ['register','confirm','recovery'] as ProofPurpose[])assert(!proofMessage(id,email,purpose,'12345678').text.includes('Invitation request ID:'));
+});
+
+Deno.test('Scott One name appears on all account emails and corrects legacy sender settings',()=>{
+ const legacy=['Squad','One'].join(' ');
+ for(const purpose of ['register','confirm','invite','recovery','email_change'] as ProofPurpose[]){
+  const msg=proofMessage(id,email,purpose,'12345678');
+  assert(msg.subject.startsWith('Your Scott One '));
+  assert(msg.text.includes('Scott One app')&&!msg.text.includes(legacy));
+ }
+ for(const raw of ['sender@example.com',legacy+' <sender@example.com>','SQUAD-ONE <sender@example.com>']){
+  const from=mailSender(raw);
+  assert(from.address==='sender@example.com'&&from.name==='Scott One');
+ }
+ assert(mailSender('Scott International <sender@example.com>').name==='Scott International');
 });

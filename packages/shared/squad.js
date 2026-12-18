@@ -20,7 +20,7 @@ export class SquadError extends Error {
 }
 
 // Positive list: binding a query signal must never make a command cancellable.
-const CANCELLABLE_READS=new Set(`v1_cache_validate v1_cache_revision v1_home_catalog v1_me v1_app_bootstrap v1_audit_list v1_base_product_get v1_banners_list v1_catalog_options v1_catalog_search_options v1_category_brands v1_catalog_tree v1_configuration_quote v1_configurator_options v1_coordinator_requests v1_coordinator_request_receipt v1_cutting_detail v1_cutting_queue v1_dashboard v1_order_stats v1_people_order_counts v1_dealer_cancel_eligibility v1_dealer_customer_item_get v1_dealer_stock v1_deliveries_list v1_delivery_failures v1_dispatch_detail v1_dispatch_queue v1_dispatch_queue_filtered v1_document_get v1_documents_list v1_factories_list v1_factory_queue v1_import_status v1_integration_get v1_job_get v1_jobs_list v1_jobsheets_list v1_mail_settings_read v1_milestones_list v1_milestone_progress v1_notifications_list v1_operational_items v1_order_get v1_order_item_get v1_order_placement_receipt v1_orders_list v1_filter_counts v1_people_list v1_coordinator_customers v1_dealer_customer_count v1_person_get v1_payment_instructions v1_presets_list v1_product_images v1_production_progress v1_promotions_list v1_ratings_list v1_relationship_options v1_responsibilities_list v1_responsibility_get v1_rmp_detail v1_rmp_share v1_rmp_search v1_rmp_variants v1_sales_coordinator_metrics v1_sales_report v1_settings_read v1_tailor_earnings v1_tailor_leaderboard v1_tailor_work v1_task_assignees v1_task_get v1_tasks_list v1_work_metrics v1_warehouse_schedule_status v1_weekly_tailor_schedule_status v1_airtable_reports_status`.split(' '));
+const CANCELLABLE_READS=new Set(`v1_dispatch_queue_search v1_push_health v1_sc_order_buyer v1_milestone_orders v1_coverage_audit v1_cache_validate v1_cache_revision v1_home_catalog v1_me v1_app_bootstrap v1_audit_list v1_base_product_get v1_banners_list v1_catalog_options v1_catalog_search_options v1_category_brands v1_catalog_tree v1_configuration_quote v1_configurator_options v1_coordinator_requests v1_coordinator_request_receipt v1_cutting_detail v1_cutting_queue v1_dashboard v1_order_stats v1_people_order_counts v1_dealer_cancel_eligibility v1_dealer_customer_item_get v1_dealer_stock v1_deliveries_list v1_delivery_failures v1_dispatch_detail v1_dispatch_queue v1_dispatch_queue_filtered v1_document_get v1_documents_list v1_factories_list v1_factory_queue v1_import_status v1_integration_get v1_job_get v1_jobs_list v1_jobsheets_list v1_mail_settings_read v1_milestones_list v1_milestone_progress v1_notifications_list v1_operational_items v1_order_get v1_order_item_get v1_checkout_quote_status v1_order_placement_receipt v1_orders_list v1_filter_counts v1_people_list v1_coordinator_customers v1_coordinator_customer_read v1_dealer_customer_count v1_person_get v1_payment_instructions v1_presets_list v1_product_images v1_production_progress v1_promotions_list v1_ratings_list v1_relationship_options v1_responsibilities_list v1_responsibility_get v1_rmp_detail v1_rmp_share v1_rmp_search v1_rmp_variants v1_sales_coordinator_metrics v1_sales_report v1_settings_read v1_tailor_earnings v1_tailor_leaderboard v1_tailor_work v1_task_assignees v1_task_get v1_tasks_list v1_work_metrics v1_warehouse_schedule_status v1_weekly_tailor_schedule_status v1_airtable_reports_status`.split(' '));
 // React Native's AbortController polyfill may not provide throwIfAborted or reason.
 function checkAborted(signal){
   if(!signal?.aborted)return;
@@ -30,6 +30,7 @@ function checkAborted(signal){
 
 /** Keep a command's key and payload unchanged when retrying an uncertain response. */
 export function createSquadClient(supabase, options = {}) {
+  let discoveryCooldown;
   const readSignal=options.readSignal;
   const mutations=options.mutations??new Set();
   const features=options.features??{renditions:false,manifest:false};
@@ -45,11 +46,33 @@ export function createSquadClient(supabase, options = {}) {
     const { data, error } = await (readSignal?request.abortSignal(readSignal):request);
     checkAborted(readSignal);
     if (error) throw new SquadError(error);
-    if(!CANCELLABLE_READS.has(name))changed();
+    if(!CANCELLABLE_READS.has(name)&&name!=='v1_push_observe')changed();
     if(data&&typeof data==='object'&&['v1_home_catalog','v1_catalog_options','v1_category_brands','v1_rmp_search','v1_banners_list','v1_presets_list'].includes(name))Object.defineProperty(data,'__scottQuery',{value:{name,args},configurable:true});
     return data;
   }
-  let discoveryCooldown;
+  async function customerEmail(body) {
+    if(readSignal)throw new TypeError('Commands cannot run through a signal-bound read client.');
+    const {data,error}=await supabase.functions.invoke('scott-customer-email',{body});
+    const messages={
+      denied:'Sign in again as an administrator.',
+      conflict:'This account has changed. Reopen the customer and check the registered email.',
+      unavailable:'This account requires an identity review before its email can change.',
+      taken:'This email is already in use. Check the address with the customer.',
+      invalid:'Check the email address and reason.',
+      limited:'Too many requests. Wait before requesting new codes.',
+      delivery:'Could not send verification emails. Check the addresses and try again.',
+      expired:'Verification has expired. Start again with new codes.',
+      incorrect:'The codes did not match. Check both emails and try again.'
+    };
+    if(!error && (body.action==='request'?typeof data?.request_id==='string':data?.changed===true)){
+      if(data.changed)changed();
+      return data;
+    }
+    let code=data?.error;
+    try { if(error)code=(await error.context.clone().json()).error; }catch{}
+    if(Object.prototype.hasOwnProperty.call(messages,code))throw Object.assign(new Error(messages[code]),{kind:'email_change'});
+    throw new Error('Check the current registered email before trying again.');
+  }
   async function account(path, body) {
     if(readSignal){if(!['media/grants','media/manifest','documents/download'].includes(path))throw new TypeError('Commands cannot run through a signal-bound read client.');checkAborted(readSignal);}
     const {data,error}=await supabase.functions.invoke(`squad-account/${path}`,{body,...(readSignal?{signal:readSignal}:{})});
@@ -135,6 +158,8 @@ export function createSquadClient(supabase, options = {}) {
     saveDevice: (installationId,platform,token,command) => call("v1_device_save",{p_installation_id:installationId,p_platform:platform,p_token:token,p_expected_version:command.expectedVersion??null,p_idempotency_key:command.idempotencyKey}),
     removeDevice: (id,command) => call("v1_device_remove",{p_id:id,p_expected_version:command.expectedVersion,p_idempotency_key:command.idempotencyKey}),
     notifications: (id = null,page = {}) => call("v1_notifications_list",{p_id:id,p_cursor:page.cursor??null,p_limit:page.limit??30}),
+    observePush: (id,generation,kind) => call('v1_push_observe',{p_id:id,p_generation:generation,p_kind:kind}),
+    pushHealth: days => call('v1_push_health',{p_days:days}),
     notificationFromPush: async (payload,projectRef) => {
       if(!payload || payload.project_ref!==projectRef || !["scvojtvgnkmbupvyslmb","levwrmvqdntngeasrtnb"].includes(projectRef)
         || typeof payload.notification_id!=="string" || !/^[1-9][0-9]{0,18}$/.test(payload.notification_id)
@@ -205,6 +230,18 @@ export function createSquadClient(supabase, options = {}) {
     coordinatorCustomers: (filters = {}, page = {}) => call("v1_coordinator_customers", {
       p_filters: filters, p_cursor: page.cursor ?? null, p_limit: page.limit ?? 30
     }),
+    coordinatorCustomerHistory: (customerId, filters = {}, page = {}) => call("v1_coordinator_customer_read", {
+      p_customer_id:customerId, p_order_id:null, p_item_id:null, p_section:null,
+      p_filters:filters, p_cursor:page.cursor ?? null, p_limit:page.limit ?? 15
+    }),
+    coordinatorCustomerOrder: (customerId, orderId, page = {}) => call("v1_coordinator_customer_read", {
+      p_customer_id:customerId, p_order_id:orderId, p_item_id:null, p_section:null,
+      p_filters:{}, p_cursor:page.cursor ?? null, p_limit:page.limit ?? 12
+    }),
+    coordinatorCustomerItem: (customerId, orderId, itemId, section = "quantities", page = {}) => call("v1_coordinator_customer_read", {
+      p_customer_id:customerId, p_order_id:orderId, p_item_id:itemId, p_section:section,
+      p_filters:{}, p_cursor:page.cursor ?? null, p_limit:page.limit ?? 30
+    }),
     async filterCounts(queries) {
       // Equal options across rails share a query. Large selectors are read sequentially.
       const pending=new Map(), result=Object.create(null);
@@ -238,16 +275,22 @@ export function createSquadClient(supabase, options = {}) {
     factories: (search = "",page = {}) => call("v1_factories_list", {p_search:search,p_cursor:page.cursor??null,p_limit:page.limit??30}),
     saveFactory: (id,name,command) => call("v1_factory_save", {p_id:id,p_name:name,p_expected_version:command.expectedVersion??null,p_idempotency_key:command.idempotencyKey}),
     saveAddress: (id,userId,fields,command) => call("v1_address_save", {p_id:id,p_user_id:userId,p_fields:fields,p_expected_version:command.expectedVersion??null,p_idempotency_key:command.idempotencyKey}),
+    completeCheckoutAddress: (customerId,ownerId,personVersion,address,fields,key) => call('v1_sc_complete_address',{
+      p_customer_id:customerId,p_owner_id:ownerId,p_person_version:personVersion,
+      p_address_id:address?.id??null,p_address_version:address?.version??null,p_fields:fields,p_idempotency_key:key,
+    }),
     createAddressGuarded: (userId,fields,command) => call("v1_address_save", {p_id:null,p_user_id:userId,p_fields:fields,p_expected_version:null,p_idempotency_key:command.idempotencyKey,p_expected_person_version:command.expectedPersonVersion}),
     addressSavedReceipt: (userId,fields,command) => call("v1_address_saved_receipt", {p_key:command.idempotencyKey,p_user_id:userId,p_fields:fields,p_expected_person_version:command.expectedPersonVersion}),
     archiveAddress: (id,userId,command) => call("v1_address_archive", {p_id:id,p_user_id:userId,p_expected_version:command.expectedVersion,p_idempotency_key:command.idempotencyKey}),
+    requestCustomerEmailChange:(id,email,reason,version)=>customerEmail({action:'request',id,email,reason,version,identity_verified:true}),
+    confirmCustomerEmailChange:(id,request_id,admin_code,customer_code)=>customerEmail({action:'confirm',id,request_id,admin_code,customer_code}),
     reviewCustomer: (id,fields,reason,command) => call("v1_customer_review", {p_id:id,p_fields:fields,p_reason:reason,p_expected_version:command.expectedVersion,p_idempotency_key:command.idempotencyKey}),
     saveCustomerLinks: (id,links,reason,command) => call("v1_customer_links_save", {p_id:id,p_coordinator_id:links.coordinatorId,p_dealer_ids:links.dealerIds,p_direct:links.direct,p_reason:reason,p_expected_version:command.expectedVersion,p_idempotency_key:command.idempotencyKey}),
     saveDealerRules: (id,fields,reason,command) => call("v1_dealer_rules_save", {p_id:id,p_fields:fields,p_reason:reason,p_expected_version:command.expectedVersion,p_idempotency_key:command.idempotencyKey}),
     saveCommercialRules: (id,fields,reason,command) => call("v1_customer_commercial_rules_save", {p_id:id,p_fields:fields,p_reason:reason,p_expected_version:command.expectedVersion,p_idempotency_key:command.idempotencyKey}),
     reassignCustomers: (customers,coordinatorId,reason,idempotencyKey) => call("v1_customers_reassign", {p_customers:customers,p_coordinator_id:coordinatorId,p_reason:reason,p_idempotency_key:idempotencyKey}),
     dealerCustomerCount: (search = "") => call("v1_dealer_customer_count", {p_search:search}),
-    paymentInstructions: (orderId,generation) => call("v1_payment_instructions", {p_order_id:orderId,p_expected_generation:generation}),
+    paymentInstructions: (orderId,generation,includeUpi=false) => call("v1_payment_instructions", {p_order_id:orderId,p_expected_generation:generation,...(includeUpi?{p_include_upi:true}:{})}),
     requestCoordinator: (coordinatorId,reason,idempotencyKey) => call("v1_coordinator_change_request", {p_coordinator_id:coordinatorId,p_reason:reason,p_idempotency_key:idempotencyKey}),
     coordinatorRequestReceipt: (coordinatorId,reason,idempotencyKey) => call("v1_coordinator_request_receipt", {p_key:idempotencyKey,p_coordinator_id:coordinatorId,p_reason:reason}),
     coordinatorRequests: (filters = {},page = {}) => call("v1_coordinator_requests", {p_state:filters.state??"pending",p_customer_id:filters.customerId??null,p_cursor:page.cursor??null,p_limit:page.limit??30}),
@@ -358,6 +401,9 @@ export function createSquadClient(supabase, options = {}) {
       p_quote_id:quoteId,p_details:details,p_expected_version:command.expectedVersion,
       p_idempotency_key:command.idempotencyKey
     }),
+    checkoutQuoteStatus: (quoteId,key,customerId,version) => call("v1_checkout_quote_status", {
+      p_quote_id:quoteId,p_key:key,p_customer_id:customerId,p_version:version
+    }),
     orderPlacementReceipt: (idempotencyKey,quoteId) => call("v1_order_placement_receipt", {
       p_key:idempotencyKey,p_quote_id:quoteId
     }),
@@ -428,7 +474,7 @@ export function createSquadClient(supabase, options = {}) {
     dispatchQueue: (filters = {},page = {}) => call("v1_dispatch_queue", {
       p_completed:filters.completed??false,p_order_id:filters.orderId??null,p_cursor:page.cursor??null,p_limit:page.limit??30
     }),
-    dispatchQueueFiltered: (filters = {},page = {}) => call("v1_dispatch_queue_filtered", {p_completed:filters.completed??false,p_order_id:filters.orderId??null,p_type:filters.type??"all",p_sort:filters.sort??"created",p_cursor:page.cursor??null,p_limit:page.limit??30}),
+    dispatchQueueFiltered: (filters = {},page = {}) => call(filters.search?"v1_dispatch_queue_search":"v1_dispatch_queue_filtered", {p_completed:filters.completed??false,...(filters.search?{p_search:filters.search}:{p_order_id:filters.orderId??null}),p_type:filters.type??"all",p_sort:filters.sort??"created",p_cursor:page.cursor??null,p_limit:page.limit??30}),
     jobsheets: (filters = {},page = {}) => call("v1_jobsheets_list", {
       p_item_id:filters.itemId??null,p_tailor_id:filters.tailorId??null,p_cursor:page.cursor??null,p_limit:page.limit??30
     }),
@@ -470,6 +516,12 @@ export function createSquadClient(supabase, options = {}) {
     }),
     milestones: (subjectId,page = {},state) => call("v1_milestones_list", {p_subject_id:subjectId??null,p_cursor:page.cursor??null,p_limit:page.limit??30,...(state&&state!=="all"?{p_state:state}:{})}),
     createMilestones: (subjectId,targets,idempotencyKey) => call("v1_milestones_create", {p_subject_id:subjectId,p_targets:targets,p_idempotency_key:idempotencyKey}),
+    orderBuyer: (customerId,orderId) => call('v1_sc_order_buyer',{p_customer_id:customerId,p_order_id:orderId??null}),
+    handoffCoveredOrder: (id,handlerId,reason,command) => call('v1_coverage_handoff',{
+      p_id:id,p_handler_id:handlerId,p_reason:reason,p_expected_version:command.expectedVersion,p_idempotency_key:command.idempotencyKey
+    }),
+    coverageAudit: (filters,page={}) => call('v1_coverage_audit',{p_filters:filters,p_cursor:page.cursor??null,p_limit:page.limit??25}),
+    milestoneOrders: (id,filter,page={}) => call('v1_milestone_orders',{p_id:id,p_filter:filter,p_cursor:page.cursor??null,p_limit:page.limit??25}),
     milestoneProgress: (id) => call("v1_milestone_progress", {p_id:id}),
     saveMilestone: (target,command) => call("v1_milestone_save", {
       p_id:target.id??null,p_subject_id:target.subjectId,p_start:target.start,p_end:target.end,

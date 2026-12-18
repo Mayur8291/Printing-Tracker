@@ -38,12 +38,13 @@ export interface PersonFields extends ProfileFields {
 }
 export interface PersonSaved extends SavedEntity {role:number;account:'queued'|'existing'|'managed_subject';account_request_id:string|null}
 export interface AddressFields {address?:string;state?:string;city?:string;zip_code?:string;is_primary?:boolean}
-export interface Address extends SavedEntity {address:string|null;state:string|null;city:string|null;zip_code:string|null;is_primary:boolean;used_on_orders:boolean}
+export interface Address extends SavedEntity {warehouse_primary?:boolean;address:string|null;state:string|null;city:string|null;zip_code:string|null;is_primary:boolean;used_on_orders:boolean}
 export interface AddressSaved extends SavedEntity {
   person_version:Version;addresses:Address[];
   commercial_rules:{zone_id:EntityId|null;price_type_id:EntityId|null;candidate_dealer_ids:EntityId[];dealer_link_mode:'additive_legacy';basis:'registered_dealer'|'primary_city'};
 }
 export interface PersonDetail extends Person {
+  can_place_order?:boolean;coverage_owner_id?:string;coverage_owner_name?:string|null;
   /** Scoped exact Distributor price-type classification; absent on older deployments. */
   dealer_price_type?:boolean|null;
   can_manage:boolean;can_edit_photo:boolean;
@@ -55,40 +56,62 @@ export interface PersonDetail extends Person {
   coordinator_contact?:{id:EntityId;name:string|null;phone:string|null;profile_image?:MediaReference}|null;
   email_confirmed?:boolean;invitation_required?:boolean;archive_dependencies?:string[];account_request?:null|{id:string;state:'queued'|'processing'|'ready'|'blocked'|'failed'|'discarded';error_code:string|null};
 }
+export type DirectoryOrderCounts=Record<EntityId,{pending:number;completed:number;overdue:number}>;
 export interface PeopleFilters {
+  unassigned?:true;
+  order_activity?:true;
   role?:number;search?:string;approved?:Array<boolean|null>;onboarded?:boolean;disabled?:boolean;direct?:boolean;
   coordinator_id?:EntityId;dealer_id?:EntityId;zone_id?:EntityId;price_type_id?:EntityId;registered_by?:Array<0|1|2|3>;
   factory_id?:EntityId;manager_id?:EntityId;parent_tailor_id?:EntityId;
 }
-export type CoordinatorCustomerFilters = Omit<PeopleFilters, 'role'|'coordinator_id'|'factory_id'|'manager_id'|'parent_tailor_id'> & {
-  assignment?:'mine'|'all';customer_type?:'all'|'regular'|'end';
+export type CoordinatorCustomerFilters = Omit<PeopleFilters, 'unassigned'|'order_activity'|'role'|'coordinator_id'|'factory_id'|'manager_id'|'parent_tailor_id'> & {
+  can_place_order?:boolean;assignment?:CoordinatorCustomer['assignment']|'all';customer_type?:'all'|'regular'|'end';
 };
 export interface CoordinatorCustomer extends Person {
+  can_place_order?:boolean;
   assignment:'mine'|'other'|'unassigned';price_type:string|null;
+  coordinator_id?:EntityId|null;coordinator_name?:string|null;order_counts?:DirectoryOrderCounts[EntityId]|null;
+}
+export type CoordinatorHistoryFilter = {coverage?:true;state?:Exclude<OrderFilters['state'],'completed_including_cancelled'>; type?:OrderFilters['type'];search?:string};
+export interface CoordinatorHistory {
+  customer: CoordinatorCustomer & Pick<PersonDetail,'addresses'|'designation'|'gst_no'|'direct_deal'> & {can_manage:false;can_edit_photo:false;dealers:string[];profile_image?:MediaReference};
+  orders: Page<OrderSummary>;
+  stats: Required<Pick<OrderStats,'total_orders'|'pending'|'completed'|'cancelled'|'critical'|'overdue'|'total_value'|'total_pieces'>> & {partially_dispatched?:number};
 }
 export interface Reassignment {people:Array<SavedEntity & {previous_coordinator_id:EntityId|null;coordinator_id:EntityId}>;updated_pending_orders:number;completed_history_preserved:true}
-export type PaymentInstructions = {project_ref:string;auth_id:string;actor_id:EntityId;generation:string;order_id:EntityId} & ({state:'unavailable'}|{state:'available';revision:string;release_sha256:string;account_name:string;bank_name:string;account_number:string;ifsc:string;qr:null|{content_type:'image/png';base64:string;sha256:string;width:number;height:number}});
+export type PaymentInstructions = {project_ref:string;auth_id:string;actor_id:EntityId;generation:string;order_id:EntityId} & ({state:'unavailable'}|{state:'available';revision:string;release_sha256:string;account_name:string;bank_name:string;account_number:string;ifsc:string;branch?:string;upi_id?:string;qr:null|{content_type:'image/png';base64:string;sha256:string;width:number;height:number}});
 export interface CoordinatorRequest extends SavedEntity {customer_id:EntityId;requested_coordinator_id:EntityId;state:'pending'|'approved'|'rejected'}
 export interface CoordinatorRequestDetail extends CoordinatorRequest {customer_version:Version;created_at:string;reason:string|null;decision_reason:string|null}
 export interface CommercialRules {price_type_id?:EntityId|null;stock_visibility_percentage?:number;brand_ids?:EntityId[]}
 export interface OrderFilters {
   sort?:'id_desc'|'created_desc'|'due_asc';
-  state?: 'pending'|'completed'|'cancelled'|'overdue'|'critical';
+  state?: 'pending'|'partially_dispatched'|'completed'|'cancelled'|'overdue'|'critical'|'completed_including_cancelled';
   type?: 0|1|2; prime?: boolean; criteria?: 0|1; assigned?: boolean;
   assignment_kind?: 'factory'|'job_worker'|'unassigned'|'ambiguous';
-  customer_id?: EntityId;manager_id?:EntityId;coordinator_id?:EntityId;worker_id?:EntityId; created_from?: string; created_before?: string;
+  customer_id?: EntityId;manager_id?:EntityId;coordinator_id?:EntityId;producer_id?:EntityId;worker_id?:EntityId; created_from?: string; created_before?: string;
   due_before?: string; search?: string; worker_status?: 0|1;
 }
 export interface OrderIntegration {
+  stock_at_submission?:'short'|'available'|'unknown'|null;
   state:'confirmed'|'legacy_linked'|'queued'|'submitting'|'pending_customer'|'rejected'|'needs_attention'|'blocked_configuration'|'reconciliation_required'|'force_completed_locally'|'not_required'|'not_tracked';
   provider:string|null;reason:string|null;external_code:string|null;provider_status:string|null;updated_at:string|null;
 }
+export type OrderSearchMatch = {kind:string;value:string};
 export interface OrderSummary {
-  customer_name?: string|null; customer_company_name?: string|null; customer_role?: number|null;
-  customer_dealer_id?: EntityId|null; dealer_name?: string|null; dealer_company_name?: string|null;
+  search_matches?:OrderSearchMatch[]|null;
+  coverage?:{owner_id:string;owner_name:string;credited_id:string;credited_name:string;handler_id:string;handler_name:string;current_owner_id:string|null;current_owner_name:string|null;can_process:boolean;can_handoff:boolean};
+  /** Admin detail only. The order owner can differ from the current customer relationship. */
+  order_coordinator_id?:EntityId|null;
+  order_number?:string;
+  customer_name?:string|null; customer_company_name?:string|null; rating_score?:number|null;
+  customer_role?:number; customer_dealer_id?:EntityId|null; dealer_name?:string|null; dealer_company_name?:string|null;
   id: EntityId; customer_id: EntityId; status: number; provider_status: string;
   created_at: string; created_on: string|null; due_on: string|null; delivered_on: string|null;
   type: 0|1|2; total_quantity: number; cut_quantity: number; sewn_quantity: number;
+  /** Verified Uniware quantities. The archived feed does not own local fulfilment. */
+  dispatch_cancelled_quantity?: number;
+  legacy_dispatch_at?: string;
+  dispatch_balance_closed?: boolean;
   dispatched_quantity: number; cutting_status: number; stitching_status: number;
   dispatch_status: number; criteria_status: number; worker_status: number;
   is_prime: boolean; force_completed: boolean; version: Version;
@@ -99,6 +122,7 @@ export interface OrderSummary {
   factory_manager_id?: EntityId|null; worker_id?: EntityId|null; worker_due_change_allowed?:boolean;
 }
 export interface OrderItem {
+  order_number?:string;
   id: EntityId; order_id:EntityId; type: number; product_id: EntityId|null; rmp_class_id: EntityId|null;
   rmp_brand_id: EntityId|null; size_type:string|null; total_quantity: number; sample_order: boolean|null;
   worker_stage_changed_at: string|null; worker_stage: number|null; cut: number; sewn: number; dispatched: number; version: Version;
@@ -110,7 +134,7 @@ export interface OrderItem {
 }
 export interface WorkerCommitment {worker_id:EntityId;due_at:string|null;original_due_at:string|null;baseline_basis:'assignment'|'first_observed_change'|'not_recorded_in_source';reason:string|null;reason_truncated:boolean|null;changed_at:string|null;reason_basis:'recorded_change'|'legacy_current_value'|'not_recorded'}
 export interface OrderSections {
- backorders:{id:EntityId;direction:'purchase'|'demand'|'ambiguous';status:number;type:number;total_quantity:number;due_at:string|null;created_at:string;version:Version};
+ backorders:{id:EntityId;order_number?:string;direction:'purchase'|'demand'|'ambiguous';status:number;type:number;total_quantity:number;due_at:string|null;created_at:string;version:Version};
  worker_history:{id:EntityId;occurred_at:string;before:string|null;after:string|null;original_due_at:string|null;baseline_basis:string|null;reason:string|null;reason_truncated:boolean|null};
 }
 export interface ItemSize {id:EntityId;size_id:EntityId;size_name:string|null;quantity:number;cut:number;assigned:number;completed:number;dispatched:number}
@@ -139,12 +163,31 @@ export interface Dashboard {
   quantity: number; dispatched: number; as_of: string; total_amount?: string;
 }
 export interface Task extends SavedEntity {
+  search_matches?:OrderSearchMatch[]|null;
+
+  order_number?:string|null;
   note:string; state:0|1|2; deadline:string; creator_id:EntityId; order_id:EntityId|null;
   assignee_ids:EntityId[]; assignees?:Array<{id:EntityId;name:string|null}>; updated_at:string;
 }
 export interface TaskInput { id?:EntityId; note:string; deadline:string; orderId?:EntityId|null; assigneeIds:EntityId[] }
 export interface Responsibility extends SavedEntity { subject_id:EntityId;kind:0|1|2;note:string;completed:boolean }
 export interface ResponsibilityInput { id?:EntityId;subject_id:EntityId;kind:0|1|2;note:string;expected_version?:Version }
+export type CoverageAuditFilters = {
+  from?:string;before?:string;owner?:string;credited?:string;handler?:string;number?:string;
+  state?:'all'|'placed'|'completed'|'excluded';
+};
+export type CoverageAuditOrder = Omit<MilestoneOrder,'covered'|'can_open'> & {
+  search_matches?:OrderSearchMatch[]|null;
+
+  owner_id:string;credited_id:string;handler_id:string|null;creator_id:string;customer_id:string;
+  creator_name:string|null;current_owner_name:string|null;current_owner_id:string|null;
+  target:string|null;provider_status:string|null;placed_at:string;deleted:boolean;
+};
+export interface MilestoneOrder {
+  id:string;order_number:string|null;customer_name:string;created_on:string;total_amount:string;
+  contribution:'placed'|'completed'|'excluded';covered:boolean;owner_name:string|null;
+  handler_name:string|null;credited_name:string|null;can_open:boolean;
+}
 export interface Milestone extends SavedEntity {
   subject_id:EntityId;name:string;start:string;end:string;target_amount:string;
   placed_amount:string;completed_amount:string;order_count:number;achieved:boolean;current:boolean;
@@ -162,13 +205,14 @@ export interface ProfileFields {
   gst_no?: string|null;
 }
 export interface Me {
+  distributor_payment_prompt?: boolean;
   profile_image?: MediaReference;
   write_state?: {mode:'mirror'|'test'|'native'|'refresh';allowed:boolean;expires_at:string|null;generation:string};
   id: EntityId; auth_id: string; role: Persona; name: string|null; email: string;
   phone: string|null; company_name: string|null; first_name: string|null; last_name: string|null;
   gst_no?: string|null;
   approved: boolean|null; onboarded: boolean; version: Version;
-  capabilities: Record<'notes'|'goals'|'catalogue'|'configure'|'documents'|'promotions'|'place_orders',boolean>;
+  capabilities: Record<'notes'|'goals'|'catalogue'|'configure'|'documents'|'promotions'|'place_orders',boolean> & {coverage_orders?:boolean};
 }
 export interface MediaMutation {resource:string;record_id:EntityId;field:string;status:'ready'|'empty';version:string;entity_version:string}
 export interface MediaReference { resource:string;record_id:EntityId;field:string;pointer?:string;variant?:'original'|'thumb'|'card'|'detail';status:'ready'|'pending'|'missing'|'external'|'empty' }
@@ -223,11 +267,11 @@ export interface OrderPlacementDetails {
 }
 export interface OrderPlacement {
   quote_id:string;total_amount:string;paid_amount:string;
-  orders:Array<SavedEntity & {items:Array<{line:number;item_id:EntityId}>;total_amount:string;paid_amount:string;rounding_adjustment:string;integration_status:'queued'}>;
+  orders:Array<SavedEntity & {order_number?:string;items:Array<{line:number;item_id:EntityId}>;total_amount:string;paid_amount:string;rounding_adjustment:string;integration_status:'queued'}>;
 }
 /** Historical command provenance. A committed receipt does not describe provider completion. */
 export type OrderPlacementReceipt = { state:'unknown' } | {
-  state:'committed'; quote_id:string;
+  state:'committed'; quote_id:string; scope_changed?:true;
   orders:Array<{ id:EntityId; items:Array<{ line:number; item_id:EntityId }> }>;
 };
 export interface WorkItemSaved extends SavedEntity {order_version:Version}
@@ -282,15 +326,17 @@ export interface TailorEarnings extends Page<TailorEarning> {
 }
 export interface WorkHistoryRow {id:EntityId;history_id:EntityId;quantity_id:EntityId;remaining_before:number;quantity:number;occurred_at:string}
 export interface WorkSize {id:EntityId;size_id:EntityId|null;size_name:string|null;quantity:number;cut:number;assigned:number;inspected:number;picked:number;dispatched:number;remaining:number}
-export interface WorkDetail extends SavedEntity {order_id:EntityId;product_id:EntityId|null;sample:boolean|null;planned_quantity:number;quantities:Page<WorkSize>;history:Page<WorkHistoryRow>}
-export interface WorkQueueItem extends SavedEntity {order_id:EntityId;product_id:EntityId|null;cutter_id:EntityId|null;sample:boolean|null;cut:number;assigned:number;inspected:number;dispatched:number;due_at:string|null;prime:boolean;held:boolean}
+export interface WorkDetail extends SavedEntity {order_number?:string|null;order_id:EntityId;product_id:EntityId|null;sample:boolean|null;planned_quantity:number;quantities:Page<WorkSize>;history:Page<WorkHistoryRow>}
+export interface WorkQueueItem extends SavedEntity {
+  search_matches?:OrderSearchMatch[]|null;
+order_number?:string|null;order_id:EntityId;product_id:EntityId|null;cutter_id:EntityId|null;sample:boolean|null;cut:number;assigned:number;inspected:number;dispatched:number;due_at:string|null;prime:boolean;held:boolean}
 export interface OperationalItemRow {id:EntityId;order_id:EntityId;product_name:string|null;quantity:number;tailor_id:EntityId|null;assigned:number;inspected:number;completed:boolean;needs_reconciliation:boolean;due_at:string|null;created_at:string|null;version:Version}
 export interface JobsheetRow {id:EntityId;item_id:EntityId;quantity_id:EntityId;item_tailor_id:EntityId;tailor_id:EntityId;assignment_id:EntityId;assigned:number;inspected:number;picked:number;occurred_at:string}
 export interface TailorWorkRow {id:EntityId;item_id:EntityId;tailor_id:EntityId;item_tailor_quantity_id:EntityId;quantity_id:EntityId;assigned?:number;remaining_before?:number;inspected:number;picked:number;occurred_at:string|null}
 export interface WorkDetailPages {quantityCursor?:string;historyCursor?:string;limit?:number}
 export type QuoteLineInput = ({kind:'custom';quantities:SizeQuantity[];sample?:SizeQuantity|null;brandings?:BrandingInput[]} & ({configuration:Configuration;preset_id?:never;preset_reuse_fingerprint?:never}|{preset_id:EntityId;preset_reuse_fingerprint?:string;configuration?:never}))
   | {kind:'rmp';skus:Array<{sku_id:EntityId;quantity:number}>;brandings?:BrandingInput[]};
-export interface QuoteRequest {customer_id?:EntityId;address_id:EntityId;lines:QuoteLineInput[]}
+export interface QuoteRequest {coverage_version?:string;coverage_owner_id?:string;coverage_order_id?:string;customer_id?:EntityId;address_id:EntityId;lines:QuoteLineInput[]}
 export interface QuoteVariant {calculated_unit_price?:string;unit_price:string;quantity:number;sample_rate_applied?:boolean;sku_id?:EntityId;size_id?:EntityId;class_id?:EntityId;brand_id?:EntityId;category_id?:EntityId;price?:Price;display_unit_price?:string}
 export interface QuoteLine {
   line:number;kind:'custom'|'rmp';preset_id?:EntityId;preset_reuse_fingerprint?:string;configuration:Configuration|null;quantities:NormalizedQuantities|null;
@@ -318,7 +364,7 @@ export interface ReportPeriod {from:string;before:string;start_utc:string;end_ex
 export type SalesReportKind='customers'|'unique_customers'|'brands'|'classes'|'coordinators'|'customer_directory'|'order_items'|'custom_items'|'rmp_items';
 export interface SalesReportFilters {status?:'all'|'pending'|'overdue'|'failed'|'completed';customer_id?:EntityId;customer_role?:3|10;zone_id?:EntityId;brand_id?:EntityId;class_id?:EntityId;coordinator_id?:EntityId;order_id?:EntityId;item_id?:EntityId;no_orders?:boolean;comparison?:'previous_period'|'weekly'|'monthly'|'quarterly'|'yearly'}
 export interface SalesAggregate {id:EntityId;name:string|null;orders:number;quantity:number|null;subtotal:string|null;branding:string|null;tax:string|null;gross:string|null;closed_quantity:number|null;closed_subtotal:string|null;fill_rate:string|null;dealer_quantity:number|null;dealer_subtotal:string|null;dealer_closed_quantity:number|null;dealer_fill_rate:string|null;customer_quantity:number|null;customer_subtotal:string|null;customer_closed_quantity:number|null;customer_fill_rate:string|null;last_order_at:string;needs_reconciliation:boolean;previous_needs_reconciliation?:boolean;previous_quantity?:number|null;previous_subtotal?:string|null;quantity_difference?:number|null;subtotal_difference?:string|null;quantity_growth_percent?:string|null;subtotal_growth_percent?:string|null;growth_basis?:string}
-export interface SalesItem {id:EntityId;order_id:EntityId;kind:0|1;order_kind:0|1|2;ordered_at:string;due_at:string|null;delivered_at:string|null;dispatched_at:string|null;status:number;provider_status:string;customer:{id:EntityId;name:string|null;phone:string|null;role:number;price_type:string|null};coordinator:{id:EntityId|null;name:string|null};created_by:{id:EntityId|null;name:string|null};address:{city:string|null;state:string|null};brand:{id:EntityId|null;name:string|null};class:{id:EntityId|null;name:string|null};color:string|null;category:string|null;quantity:number;size_quantity:number|null;sizes:{id:EntityId;size_id:EntityId;name:string|null;quantity:number|null}[];size_rows:number;sizes_truncated:boolean;quantity_needs_reconciliation:boolean;subtotal:string|null;branding:string|null;tax:string|null;gross:string|null;unit_subtotal:string|null;stored_unit_price:string|null;order_amounts:{subtotal:string|null;branding:string|null;tax:string|null;gross:string|null;line_gross:string|null;difference:string|null;accepted_rounding_adjustment:string|null;basis:'order_header_not_additive_per_item'};remark:string|null;remark_truncated:boolean|null;source_record_id:string|null;feedback:{id:EntityId;rating:string|null;positive_comments:string|null;negative_comments:string|null}|null;product:{id:EntityId;name:string|null;description:string|null}|null;current_master_costs:Record<string,string|number|null>|null;sku:{basis:'inferred_from_legacy_size_name_not_accepted_variant';data:{size_id:EntityId;sku_id:EntityId;name:string;archived:boolean;candidate_count:number}[]}|null}
+export interface SalesItem {id:EntityId;order_id:EntityId;order_number?:string;kind:0|1;order_kind:0|1|2;ordered_at:string;due_at:string|null;delivered_at:string|null;dispatched_at:string|null;status:number;provider_status:string;customer:{id:EntityId;name:string|null;phone:string|null;role:number;price_type:string|null};coordinator:{id:EntityId|null;name:string|null};created_by:{id:EntityId|null;name:string|null};address:{city:string|null;state:string|null};brand:{id:EntityId|null;name:string|null};class:{id:EntityId|null;name:string|null};color:string|null;category:string|null;quantity:number;size_quantity:number|null;sizes:{id:EntityId;size_id:EntityId;name:string|null;quantity:number|null}[];size_rows:number;sizes_truncated:boolean;quantity_needs_reconciliation:boolean;subtotal:string|null;branding:string|null;tax:string|null;gross:string|null;unit_subtotal:string|null;stored_unit_price:string|null;order_amounts:{subtotal:string|null;branding:string|null;tax:string|null;gross:string|null;line_gross:string|null;difference:string|null;accepted_rounding_adjustment:string|null;basis:'order_header_not_additive_per_item'};remark:string|null;remark_truncated:boolean|null;source_record_id:string|null;feedback:{id:EntityId;rating:string|null;positive_comments:string|null;negative_comments:string|null}|null;product:{id:EntityId;name:string|null;description:string|null}|null;current_master_costs:Record<string,string|number|null>|null;sku:{basis:'inferred_from_legacy_size_name_not_accepted_variant';data:{size_id:EntityId;sku_id:EntityId;name:string;archived:boolean;candidate_count:number}[]}|null}
 export interface SalesCustomer {id:EntityId;name:string|null;email:string;phone:string|null;first_name:string|null;last_name:string|null;company_name:string|null;registered_by:number|null;approved:boolean|null;onboarded:boolean|null;gst_no:string|null;source_record_id:string|null;coordinator:{id:EntityId;name:string|null;email:string}|null;first_dealer:{id:EntityId;name:string|null;email:string}|null;dealer_count:number;zone:{id:EntityId|null;name:string|null};price_type:{id:EntityId|null;name:string|null};address:{address:string|null;state:string|null;city:string|null;zip_code:string|null}|null;last_order_at:string|null}
 export type SalesReportRow<K extends SalesReportKind>=K extends 'customer_directory'?SalesCustomer:K extends 'order_items'|'custom_items'|'rmp_items'?SalesItem:K extends 'unique_customers'?never:SalesAggregate;
 export type SalesReport<K extends SalesReportKind>=Page<SalesReportRow<K>> & {report:K;period:ReportPeriod;as_of:string;basis:Record<string,string>;summary:Record<string,string|number|boolean|null>;previous_period?:ReportPeriod|null};
@@ -395,9 +441,12 @@ export function createSquadClient(supabase: RpcTransport): Readonly<{
   saveDevice(installationId:string,platform:"android"|"ios"|"web",token:string,command:Command|CreateCommand):Promise<DeviceBinding>;
   removeDevice(id:string,command:Command):Promise<DeviceBinding>;
   notifications(id?:EntityId|null,page?:PageRequest):Promise<Page<InboxNotification> & {generation:string}>;
+  observePush(id:string,generation:string,kind:'foreground'|'opened'):Promise<boolean>;
+  pushHealth(days:1|2|7):Promise<PushHealth>;
   notificationFromPush(payload:unknown,projectRef:string):Promise<InboxNotification|null>;
   reserveTransferUpload(kind:CsvImportKind,resource:string|null,file:{filename:string;bytes:string|number},idempotencyKey:string):Promise<{id:string;state:'reserved'|'verified'|'used';upload_url?:string;bytes?:string;content_type?:'text/csv';expires_at?:string}>;
   verifyTransferUpload(id:string):Promise<{id:string;state:'verified'|'used'}>;
+  requestImport(kind:'airtable',request:{action:'validate'}|{action:'apply'|'cancel';id:string;version:Version},idempotencyKey:string):Promise<Transfer>;
   requestImport(kind:CsvImportKind,request:ImportRequest,idempotencyKey:string):Promise<Transfer>;
   transfers(page?:PageRequest):Promise<Page<Transfer> & {generation:string;as_of:string}>;
   legacyImportHistory(kind:'airtable'|'prices',page?:PageRequest):Promise<Page<LegacyImportHistory> & {generation:string;as_of:string;origin:'legacy_snapshot';timestamp_basis:'legacy_naive'}>;
@@ -446,8 +495,11 @@ export function createSquadClient(supabase: RpcTransport): Readonly<{
   mediaGrants(references:Array<Pick<MediaReference,'resource'|'record_id'|'field'|'pointer'|'variant'>>,options?:{download?:boolean}):Promise<{references:Array<Omit<MediaReference,'status'> & {status:MediaReference['status']|'unavailable'|'external_unavailable';url?:string;expires_in?:number;bytes?:string;content_type?:string;sha256?:string;version?:string;original_filename?:string|null}>;generation:string;as_of:string}>;
   saveProfile(fields: ProfileFields,command: Command): Promise<Me>;
   coordinatorCustomers(filters?:CoordinatorCustomerFilters,page?:PageRequest):Promise<Page<CoordinatorCustomer>>;
+  coordinatorCustomerHistory(customerId:EntityId,filters?:CoordinatorHistoryFilter,page?:PageRequest):Promise<CoordinatorHistory>;
+  coordinatorCustomerOrder(customerId:EntityId,orderId:EntityId,page?:PageRequest):ReturnType<ReturnType<typeof createSquadClient>['order']>;
+  coordinatorCustomerItem<S extends ItemSection='quantities'>(customerId:EntityId,orderId:EntityId,itemId:EntityId,section?:S,page?:PageRequest):Promise<OrderItemDetail<S> & {customer_id:EntityId}>;
   filterCounts(queries:readonly {key:string;source:string;args:object}[]):Promise<Record<string,string>>;
-  people(filters?:PeopleFilters,page?:PageRequest):Promise<Page<Person>>;
+  people(filters?:PeopleFilters,page?:PageRequest):Promise<Page<Person> & {total_count?:number;order_counts?:DirectoryOrderCounts}>;
   person(id: EntityId): Promise<PersonDetail>;
   savePerson(id:EntityId|null,role:Persona,fields:PersonFields,command:Command|CreateCommand):Promise<PersonSaved>;
   saveFactoryTeam(id:EntityId|null,role:7|8|9,fields:PersonFields,command:Command|CreateCommand):Promise<PersonSaved>;
@@ -457,21 +509,24 @@ export function createSquadClient(supabase: RpcTransport): Readonly<{
   factories(search?:string,page?:PageRequest):Promise<Page<SavedEntity & {name:string}>>;
   saveFactory(id:EntityId|null,name:string,command:Command|CreateCommand):Promise<SavedEntity & {name:string}>;
   saveAddress(id:EntityId|null,userId:EntityId,fields:AddressFields,command:Command|CreateCommand):Promise<AddressSaved>;
+  completeCheckoutAddress(customerId:EntityId,ownerId:EntityId,personVersion:Version,address:Address|null,fields:AddressFields,key:string):Promise<SavedEntity & {person_version:Version}>;
   createAddressGuarded(userId:EntityId,fields:AddressFields,command:{idempotencyKey:string;expectedPersonVersion:Version}):Promise<AddressSaved>;
   addressSavedReceipt(userId:EntityId,fields:AddressFields,command:{idempotencyKey:string;expectedPersonVersion:Version}):Promise<{state:'unknown'}|{state:'committed';receipt:AddressSaved}>;
   archiveAddress(id:EntityId,userId:EntityId,command:Command):Promise<AddressSaved>;
-  reviewCustomer(id:EntityId,fields:{approved?:boolean;onboarded?:boolean},reason:string,command:Command):Promise<SavedEntity & {approved:boolean|null;onboarded:boolean;account_reconciliation:'queued';commercial_rules:AddressSaved['commercial_rules']}>;
+  requestCustomerEmailChange(id:EntityId,newEmail:string,reason:string,expectedVersion:string):Promise<{request_id:string}>;
+  confirmCustomerEmailChange(id:EntityId,requestId:string,adminCode:string,customerCode:string):Promise<{changed:true}>;
+  reviewCustomer(id:EntityId,fields:{approved?:boolean;onboarded?:boolean;registration_terms?:{coordinator_id?:EntityId;direct?:boolean;dealer_ids?:EntityId[];price_type_id?:EntityId|null}},reason:string,command:Command):Promise<SavedEntity & {approved:boolean|null;onboarded:boolean;account_reconciliation:'queued';commercial_rules:AddressSaved['commercial_rules']}>;
   saveCustomerLinks(id:EntityId,links:{coordinatorId:EntityId;dealerIds:EntityId[];direct:boolean},reason:string,command:Command):Promise<SavedEntity & {coordinator_id:EntityId;dealer_ids:EntityId[];direct:boolean;rerouted_pending_orders:number;integration:'queued'|'unchanged';commercial_rules:Omit<AddressSaved['commercial_rules'],'dealer_link_mode'> & {dealer_link_mode:'explicit'}}>;
   saveDealerRules(id:EntityId,fields:{auto_approve_customers?:boolean;zone_id?:EntityId|null},reason:string,command:Command):Promise<SavedEntity & {rules:{auto_approve_customers?:boolean;zone_id?:EntityId|null};applies_to:'future_onboarding'}>;
   saveCommercialRules(id:EntityId,fields:CommercialRules,reason:string,command:Command):Promise<SavedEntity & {rules:CommercialRules;pricing_applies_to:'future_quotes'}>;
   reassignCustomers(customers:Array<SavedEntity>,coordinatorId:EntityId,reason:string,idempotencyKey:string):Promise<Reassignment>;
   dealerCustomerCount(search?:string):Promise<{actor_id:EntityId;auth_id:string;generation:string;search:string;count:string}>;
-  paymentInstructions(orderId:EntityId,generation:string):Promise<PaymentInstructions>;
+  paymentInstructions(orderId:EntityId,generation:string,includeUpi?:boolean):Promise<PaymentInstructions>;
   requestCoordinator(coordinatorId:EntityId,reason:string,idempotencyKey:string):Promise<CoordinatorRequest>;
   coordinatorRequestReceipt(coordinatorId:EntityId,reason:string,idempotencyKey:string):Promise<{state:'unknown'}|{state:'committed';receipt:CoordinatorRequest}>;
   coordinatorRequests(filters?:{state?:'pending'|'approved'|'rejected'|'all';customerId?:EntityId},page?:PageRequest):Promise<Page<CoordinatorRequestDetail>>;
   decideCoordinatorRequest(id:EntityId,decision:'approved'|'rejected',reason:string,customerVersion:Version,command:Command):Promise<SavedEntity & {state:'approved'|'rejected';assignment:Reassignment|null}>;
-  relationshipOptions(kind:'coordinators'|'dealers'|'cities'|'zones'|'price_types'|'brands',context?:{customerId?:EntityId;search?:string},page?:PageRequest):Promise<Page<{id:EntityId;name:string;parent_id:EntityId|null}>>;
+  relationshipOptions(kind:'customer_types'|'distributor_type'|'coordinators'|'dealers'|'cities'|'zones'|'price_types'|'brands',context?:{customerId?:EntityId;search?:string},page?:PageRequest):Promise<Page<{id:EntityId;name:string;parent_id:EntityId|null}>>;
   orders(filters?: OrderFilters,page?: PageRequest): Promise<Page<OrderSummary>>;
   order(id: EntityId,items?: PageRequest): Promise<OrderSummary & {integration?:OrderIntegration|null;comment:string|null;dispatch_destination:DispatchDestination;items:Page<OrderItem>;pending_change:null|{id:string;kind:'cancel'|'delete'|'edit';state:'queued'|'running';created_at:string}}>;
   orderSection<S extends keyof OrderSections>(id:EntityId,section:S,page?:PageRequest):Promise<Page<OrderSections[S]> & {section:S;order_id:EntityId;version:Version;commitment?:WorkerCommitment|null}>;
@@ -480,7 +535,7 @@ export function createSquadClient(supabase: RpcTransport): Readonly<{
   archiveRating(id:EntityId,reason:string,command:Command):Promise<SavedEntity & {archived:true;summary:RatingSummary}>;
   dashboard(filters?: OrderFilters): Promise<Dashboard>;
   orderStats(filters?: OrderFilters, subject?: OrderStatsSubject | null): Promise<OrderStats>;
-  peopleOrderCounts(kind: OrderStatsSubjectKind, ids: EntityId[]): Promise<Record<string, {pending: number; completed: number}>>;
+  peopleOrderCounts(kind: OrderStatsSubjectKind, ids: EntityId[]): Promise<DirectoryOrderCounts>;
   dealerStock(filters?:DealerStockFilters,context?:{dealerId?:EntityId;customerId?:EntityId},page?:PageRequest):Promise<Page<DealerStockBalance> & {context:{dealer_id:EntityId;customer_id:EntityId;physical:boolean;visibility_percentage:number}}>;
   previewBackorder(orderIds:EntityId[],addressId:EntityId,quantities?:Array<{key:string;size_id:EntityId;quantity:number}>):Promise<BackorderPreview>;
   placeBackorder(previewId:string,dueAt:string,command:Command):Promise<OrderPlacement & {preview_id:string;linked_order_versions:Record<EntityId,Version>;stock_reservation:'none'}>;
@@ -510,7 +565,6 @@ export function createSquadClient(supabase: RpcTransport): Readonly<{
   resolveConfigurationSize(baseId:EntityId,scSizeId:EntityId,idempotencyKey:string):Promise<{id:EntityId;sc_size_id:EntityId;name:string}>;
   quote(request:QuoteRequest):Promise<Quote>;
   catalogueQuote(request:Omit<QuoteRequest,'address_id'>,markup?:Markup):Promise<QuoteCalculation & {markup:Markup;purpose:'catalogue_display_only'}>;
-  createCustomProduct(configuration:Configuration,name:string,comment:string,idempotencyKey:string):Promise<SavedEntity & {style_number:string;fingerprint:string;reused:boolean}>;
   configureProduct(configuration:Configuration,name:string,comment:string,idempotencyKey:string):Promise<SavedEntity & {style_number:string;fingerprint:string;reused:boolean}>;
   createCustomProduct(configuration:Configuration,name:string,comment:string,idempotencyKey:string):Promise<SavedEntity & {style_number:string;fingerprint:string;reused:boolean}>;
   presets(filters?:{id?:EntityId;base_product_id?:EntityId;style_number?:string;search?:string},page?:PageRequest):Promise<Page<Preset>>;
@@ -523,6 +577,7 @@ export function createSquadClient(supabase: RpcTransport): Readonly<{
   overrideQuote(quoteId:string,line:number,unitPrice:string,reason:string,command:Command):Promise<Quote>;
   saveBranding(design:BrandingSaveInput,command:Command|CreateCommand):Promise<SavedEntity & {product_id:EntityId|null}>;
   placeOrder(quoteId:string,details:OrderPlacementDetails,command:Command):Promise<OrderPlacement>;
+  checkoutQuoteStatus(quoteId:string,key:string,customerId:string,version:string):Promise<{state:'expired-unused';quote_id:string;key:string;customer_id:string;version:string}|{state:'active';expires_at:string}|{state:'unknown'}>;
   orderPlacementReceipt(idempotencyKey:string,quoteId:string):Promise<OrderPlacementReceipt>;
   editOrder(id:EntityId,quoteId:string,quoteVersion:Version,details:OrderPlacementDetails,reason:string,command:Command):Promise<OrderAmendment>;
   orderItem<S extends ItemSection='quantities'>(id:EntityId,section?:S,page?:PageRequest):Promise<OrderItemDetail<S>>;
@@ -549,7 +604,7 @@ export function createSquadClient(supabase: RpcTransport): Readonly<{
   cuttingDetail(id:EntityId,pages?:WorkDetailPages):Promise<WorkDetail>;
   dispatchDetail(id:EntityId,pages?:WorkDetailPages):Promise<WorkDetail & Partial<DealerAvailability>>;
   cuttingQueue(filters?:{completed?:boolean;orderId?:EntityId},page?:PageRequest):Promise<Page<WorkQueueItem>>;
-  dispatchQueueFiltered(filters?:{completed?:boolean;orderId?:EntityId;type?:'all'|'custom'|'ready_made';sort?:'created'|'due'},page?:PageRequest):Promise<Page<WorkQueueItem & Partial<DealerAvailability>>>;
+  dispatchQueueFiltered(filters?:{completed?:boolean;orderId?:EntityId;search?:string;type?:'all'|'custom'|'ready_made';sort?:'created'|'due'},page?:PageRequest):Promise<Page<WorkQueueItem & Partial<DealerAvailability>>>;
   dispatchQueue(filters?:{completed?:boolean;orderId?:EntityId},page?:PageRequest):Promise<Page<WorkQueueItem & Partial<DealerAvailability>>>;
   jobsheets(filters?:{itemId?:EntityId;tailorId?:EntityId},page?:PageRequest):Promise<Page<JobsheetRow>>;
   operationalItems(filters?:{tailorId?:EntityId;completed?:boolean|null;itemId?:EntityId;orderId?:EntityId},page?:PageRequest):Promise<Page<OperationalItemRow>&{status_basis:"item_inspection"|"selected_tailor_assignment"}>;
@@ -564,8 +619,14 @@ export function createSquadClient(supabase: RpcTransport): Readonly<{
   responsibilities(filters?:{subjectId?:EntityId;kind?:0|1|2;completed?:boolean},page?:PageRequest):Promise<Page<Responsibility>>;
   saveResponsibilities(items:ResponsibilityInput[],idempotencyKey:string):Promise<{items:Array<SavedEntity & {subject_id:EntityId}>}>;
   transitionResponsibility(id:EntityId,state:'pending'|'completed'|'archived',reason:string|null,command:Command):Promise<SavedEntity & {state:string}>;
-  milestones(subjectId?:EntityId,page?:PageRequest,state?:"all"|"pending"|"achieved"|"current"):Promise<Page<Milestone>>;
+  milestones(subjectId?:EntityId,page?:PageRequest,state?:"all"|"pending"|"achieved"|"current"):Promise<Page<Milestone> & {year_completed?:string}>;
   createMilestones(subjectId:EntityId,targets:Array<{name:string;start:string;end:string;amount:string}>,idempotencyKey:string):Promise<{data:SavedEntity[];created:number}>;
+  orderBuyer(customerId:EntityId,orderId?:EntityId):Promise<PersonDetail>;
+  handoffCoveredOrder(id:EntityId,handlerId:EntityId,reason:string,command:Command):Promise<SavedEntity & {handler_id:string;credited_id:string}>;
+  coverageAudit(filters:CoverageAuditFilters,page?:PageRequest):Promise<Page<CoverageAuditOrder> & {
+    placed_amount:string;completed_amount:string;count:number;period:{from:string;before:string}
+  }>;
+  milestoneOrders(id:string,filter:'all'|'covered'|'other'|'excluded',page?:PageRequest):Promise<Page<MilestoneOrder> & {subject_id:string;placed_amount:string;completed_amount:string;count:number}>;
   milestoneProgress(id:EntityId):Promise<MilestoneProgress>;
   saveMilestone(target:MilestoneInput,command:Command|CreateCommand):Promise<SavedEntity>;
   archiveMilestone(id:EntityId,reason:string,command:Command):Promise<SavedEntity & {archived:true}>;
@@ -578,7 +639,7 @@ export type DocumentKind='catalogue'|'delivery_challan'|'tailor_weekly';
 export type DocumentState='queued'|'rendering'|'ready'|'failed'|'expired'|'legacy_pending';
 export interface CatalogueDocumentRequest {
  selection?:{category_ids?:EntityId[];brand_ids?:EntityId[];class_ids?:EntityId[];exclude_category_ids?:EntityId[];exclude_brand_ids?:EntityId[];exclude_class_ids?:EntityId[];parent_category?:string};
- markup?:Markup;company_name?:string;company_desc?:string;display_stock?:boolean;bank_details?:boolean;full_name?:string;account_no?:string;ifsc?:string;
+ grid_columns?:2|3|4;markup?:Markup;company_name?:string;company_desc?:string;display_stock?:boolean;bank_details?:boolean;full_name?:string;account_no?:string;ifsc?:string;
  display_address?:boolean;building_name?:string;area?:string;remarks?:string;terms?:string;terms_reference?:MediaReferenceInput;delivery?:'download'|'email';
 }
 export interface DocumentRequestByKind {catalogue:CatalogueDocumentRequest;delivery_challan:{item_id:EntityId;dispatch_id:EntityId;delivery?:'download'|'email'};tailor_weekly:{tailor_id:EntityId;week_start?:string;include_team?:boolean;delivery?:'download'|'email'}}
@@ -589,7 +650,7 @@ export type CsvImportKind='masters'|'prices'|'zones';
 export type ImportRequest={action?:'validate';upload_id:string;options?:{mapping?:Record<string,string>;match_field?:string;replace_all?:boolean}}|{action:'apply'|'cancel';id:string;version:Version};
 export interface ExportRequest {columns?:string[];include_inactive?:boolean;search?:string;filters?:Record<string,string|number|boolean|null>}
 export type TransferState='queued'|'validating'|'invalid'|'validated'|'applying'|'exporting'|'completed'|'failed'|'cancelled'|'expired';
-export interface Transfer {id:string;direction:'import'|'export';kind:CsvImportKind|'export';resource:string|null;state:TransferState;job_id:string|null;version:Version;generation:string;total_rows:number;valid_rows:number;invalid_rows:number;applied_rows:number;error_code:string|null;created_at:string;completed_at:string|null;expires_at:string;download_ready:boolean;result:Record<string,unknown>}
+export interface Transfer {id:string;direction:'import'|'export';kind:CsvImportKind|'airtable'|'export';resource:string|null;state:TransferState;job_id:string|null;version:Version;generation:string;total_rows:number;valid_rows:number;invalid_rows:number;applied_rows:number;error_code:string|null;created_at:string;completed_at:string|null;expires_at:string;download_ready:boolean;result:Record<string,unknown>}
 export interface TransferRow {row:number;state:'pending'|'valid'|'invalid'|'applied'|'failed';errors:unknown[];result_id:EntityId|null}
 
 export type OrderStatsSubjectKind = 'sales_coordinator' | 'production_coordinator' | 'factory' | 'customer' | 'job_worker';
@@ -600,6 +661,8 @@ export interface OrderStats {
   completed: number; completed_excl_cancelled: number; cancelled?: number; pending_criteria?: number;
   /** Decimal string; present only for roles allowed to see order value (0,1,3,10). */
   total_value?: string;
+  /** Sales Coordinator only. */
+  total_pieces?: number;
   /** Job worker only. */
   efficiency?: number; amount_earned?: string;
 }
@@ -608,5 +671,12 @@ export type CustomPriceScenario = {quantity:number;sample?:boolean} & ({configur
 export interface CustomPricePreviewRequest {customer_id?:EntityId;scenarios:CustomPriceScenario[];include_volume?:boolean}
 export interface CustomVolumePrice {quantity:number;unit_price:string;branding_unit_price:string;sample_rate_applied:boolean;rate_available:boolean;subtotal:string;branding_total:string;total:string}
 export interface CustomPricePreview {purpose:'custom_price_preview';currency:'INR';tax_included:false;context:QuoteCalculation['context'];pricing_version:string;scenarios:{index:number;selection:CustomPriceScenario;prices:CustomVolumePrice[];preset_version:string|null;preset_reuse_fingerprint:string|null}[]}
+
+export type PushHealth={
+ since:string;checked:string;unrouted_registrations:number;sent_devices:number;invalid_devices:number;
+ observations:{foreground:number;opened:number};
+ devices:Array<{platform:string;active:number;accounts:number}>;
+ totals:Array<{role_id:number|null;intended:number;accepted:number;inbox_only:number;failed:number;pending:number}>;
+};
 
 export interface AccessEmailReceipt {receipt_id:string;state:'queued'|'accepted'|'failed'|'unavailable'|'limited';retry_after?:number}

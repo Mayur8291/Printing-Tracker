@@ -1,6 +1,7 @@
 // Scott One presentation for product browsing. Queries, pricing and permissions stay with CataloguePage.
 import { useState } from "react";
-import { Share2 } from "lucide-react";
+import { stockLabel } from "./readyMadeSelection";
+import { ListChecks } from "lucide-react";
 import { Surface, SearchField, Sheet, Button, Card, Badge, Icon } from "../../../scott-one-ui";
 import { useSquadQuery } from "../../data/hooks";
 import { money } from "../orders/orderModel";
@@ -10,7 +11,7 @@ export function Sc1ProductToolbar({ search, onSearchChange, onSearch, filterCoun
   return <Surface skin="core" className="sc1-order-toolbar">
     <div className="sc1-order-heading"><h1 className="sc1-type-page">{checkout ? "Review" : "Products"}</h1>
       <div className="sc1-heading-actions">
-        {onToggleShare && <button type="button" className="sc1-icon-button" aria-pressed={sharing} aria-label={sharing ? "Stop selecting for sharing" : "Select products to share"} onClick={onToggleShare}><Share2 className="size-5" aria-hidden="true" /></button>}
+        {onToggleShare && <button type="button" className="sc1-icon-button" aria-pressed={sharing} aria-label={sharing ? "Finish selecting products" : "Select products"} onClick={onToggleShare}><ListChecks className="size-5" aria-hidden="true" /></button>}
         <button type="button" className="sc1-text-action" disabled={!cartCount} onClick={onCheckout}>{checkout ? "Back to products" : `Selection (${cartCount})`}</button>
       </div></div>
     {!checkout && <div className="sc1-order-search">
@@ -55,7 +56,7 @@ export function Sc1ProductTile({ name, caption, media, onOpen, openLabel, select
 }
 
 /** Ready-made variants as cards with a stepper, replacing the wide table on phones. */
-export function Sc1VariantList({ rows, quantities, onChange, canCalculate }) {
+export function Sc1VariantList({ role, rows, quantities, onChange, canCalculate }) {
   const onQuantity = (id, value) => onChange((current) => ({ ...current, [id]: value }));
   // Functional update so quick repeated taps are all counted.
   const step = (id, by) => onChange((current) => ({ ...current, [id]: String(Math.min(100000, Math.max(0, (Number(current[id]) || 0) + by))) }));
@@ -63,7 +64,7 @@ export function Sc1VariantList({ rows, quantities, onChange, canCalculate }) {
     const disabled = !row.price || !canCalculate;
     return <li key={row.id}>
       <div className="sc1-variant-head"><div><strong>{row.name}</strong>{row.size_name && <p>Size {row.size_name}</p>}</div><strong>{money(row.price?.unit_price)}</strong></div>
-      <Surface skin="core" className="sc1-variant-stock"><Badge tone={row.availability?.status === "ready" ? "success" : "warning"}>{row.availability?.status?.replaceAll("_", " ") ?? "Unknown"}</Badge><span className="sc1-caption">1 day: {row.availability?.one_day ?? "—"} · 3 days: {row.availability?.three_day ?? "—"}</span></Surface>
+      <Surface skin="core" className="sc1-variant-stock"><Badge tone={row.availability?.status === "ready" ? "success" : "warning"}>{row.availability?.status?.replaceAll("_", " ") ?? "Unknown"}</Badge><span className="sc1-caption">{stockLabel(row.availability,role)}</span></Surface>
       <div className="sc1-stepper">
         <button type="button" aria-label={`Decrease ${row.name} quantity`} disabled={disabled || !Number(quantities[row.id])} onClick={() => step(row.id, -1)}>−</button>
         <input type="number" inputMode="numeric" min="0" max="100000" step="1" placeholder="0" aria-label={`${row.name} quantity`} disabled={disabled} value={quantities[row.id] ?? ""} onChange={(event) => onQuantity(row.id, event.target.value)} />

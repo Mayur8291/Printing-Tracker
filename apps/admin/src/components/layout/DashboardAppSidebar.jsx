@@ -2,6 +2,7 @@ import {
   BarChart3,
   Briefcase,
   ClipboardList,
+  ConciergeBell,
   Contact,
   Database,
   FileBarChart2,
@@ -40,6 +41,7 @@ import { cn } from "@/lib/utils";
 
 const TAB_ICONS = {
   home: Home,
+  reception: ConciergeBell,
   printing: Printer,
   billing: FileText,
   dispatch: Truck,

@@ -1,0 +1,11 @@
+import {stockQuantity,stockTotal,combinedStock,combinedStockTotal,discountPercent,catalogueSellingPrice} from './catalogue-stock.ts';
+const assert=(value:unknown)=>{if(!value)throw Error('Assertion failed')},time='2026-11-27T14:00:00Z',v=(one:unknown,three:unknown,status='ready',as_of=time)=>({stock:{one_day:one,three_day:three,status,as_of}});
+Deno.test('separate warehouses preserve real zero and totals without combining days',()=>{const rows=[v(0,12),v(7,3)];assert(stockTotal(rows,'one_day',time)===7);assert(stockTotal(rows,'three_day',time)===15);assert(stockQuantity(rows[0],'one_day',time)===0)});
+Deno.test('missing, stale, future or invalid quantities never become zero or partial totals',()=>{for(const row of [{},v(null,2),v(-1,2),v(1.5,2),v(2,3,'stale'),v(2,3,'ready','2026-11-27T14:01:00Z'),v(2,3,'ready','2026-11-27T13:54:00Z')]){assert(stockQuantity(row,'one_day',time)===null);assert(stockTotal([v(5,5),row],'one_day',time)===null)}assert(stockQuantity(v(null,3,'partial'),'three_day',time)===3);assert(stockTotal([],'one_day',time)===null)});
+
+Deno.test('partial snapshot preserves the fresh warehouse even when the shared timestamp describes its stale counterpart',()=>{assert(stockQuantity(v(4,null,'partial','2026-11-27T13:54:00Z'),'one_day',time)===4);assert(stockQuantity(v(4,null,'partial','2026-11-27T13:54:00Z'),'three_day',time)===null)});
+
+Deno.test('combined size and product totals preserve unknown stock',()=>{assert(combinedStock(v(10,5),time)===15);assert(combinedStockTotal([v(10,5),v(20,8),v(30,12)],time)===85);assert(combinedStock(v(null,2),time)===null);assert(combinedStockTotal([v(10,5),v(null,2)],time)===null);assert(combinedStock(v(Number.MAX_SAFE_INTEGER,1),time)===null)});
+Deno.test('discount uses decimal-safe matching amounts',()=>{assert(discountPercent('450.00','900.00')==='50%');assert(discountPercent('900','900')==='0%');assert(discountPercent('901','900')==='—');assert(discountPercent('0','0')==='—');assert(discountPercent(null,'900')==='—')});
+
+Deno.test('catalogue selling prices apply markup with decimal rounding',()=>{assert(catalogueSellingPrice('10.05',{kind:'percent',value:'10'})==='11.06');assert(catalogueSellingPrice('450.00',{kind:'fixed',value:'50'})==='500.00');assert(catalogueSellingPrice(null,{})===null);assert(catalogueSellingPrice('450',{})==='450.00')});

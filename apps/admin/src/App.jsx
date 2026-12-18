@@ -42,6 +42,7 @@ import AdminPasswordResetRequestsPanel from "./AdminPasswordResetRequestsPanel";
 import HomeGoalTrackerPanel from "./components/goals/HomeGoalTrackerPanel";
 import OpsBriefingPanel from "./OpsBriefingPanel";
 import AssetManagementPanel from "./AssetManagementPanel";
+import ReceptionPanel from "./ReceptionPanel";
 import HomeStatusPanel from "./components/home/HomeStatusPanel";
 import { Dialog, DialogContent } from "./components/ui/dialog";
 import CreateOrderModal from "./components/orders/CreateOrderModal";
@@ -6421,6 +6422,8 @@ function App({ staffRecoveryEmail = "", onExitRecovery } = {}) {
               raiserName={profileDisplayName(profile)}
             />
           )}
+
+          {dashboardTab === "reception" && <ReceptionPanel />}
 
           {dashboardTab === "audit" && (
             <section className="panel table-panel dashboard-card">

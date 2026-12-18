@@ -4,7 +4,7 @@ import {AccountProviderError} from './accounts.ts';
 import {REHEARSAL_STEPS,type RehearsalStep} from './warehouse-rehearsal.ts';
 type ClaimedJob = { id: string; lease_token: string; handler: string };
 type Result = { id: string; state: string; error_code?: string };
-type DomainWorkers = {accountRehearsal?:(id:string)=>Promise<unknown>;rehearsalProjectRef?:string;warehouseRehearsal?:(id:string,step:RehearsalStep)=>Promise<unknown>;weeklyMailRehearsal?:(id:string)=>Promise<unknown>;documentRehearsalProjectRef?:string;warehouseCheck?:(skus:string[],orderCode?:string)=>Promise<unknown>;heartbeat?:()=>Promise<unknown>;airtableReport?:(job:ClaimedJob)=>Promise<Result>;warehouse?:(job:ClaimedJob)=>Promise<Result>;businessMail?:(job:ClaimedJob)=>Promise<Result>;airtable?:(job:ClaimedJob)=>Promise<Result>};
+type DomainWorkers = {emailChangeMail?:(job:ClaimedJob)=>Promise<Result>;accountRehearsal?:(id:string)=>Promise<unknown>;rehearsalProjectRef?:string;warehouseRehearsal?:(id:string,step:RehearsalStep)=>Promise<unknown>;weeklyMailRehearsal?:(id:string)=>Promise<unknown>;documentRehearsalProjectRef?:string;warehouseCheck?:(skus:string[],orderCode?:string,expectedOrder?:Record<string,unknown>)=>Promise<unknown>;heartbeat?:()=>Promise<unknown>;airtableReport?:(job:ClaimedJob)=>Promise<Result>;warehouse?:(job:ClaimedJob)=>Promise<Result>;businessMail?:(job:ClaimedJob)=>Promise<Result>;airtable?:(job:ClaimedJob)=>Promise<Result>};
 export type Rpc = (name: string, args: Record<string, unknown>) => Promise<unknown>;
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), {
   status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
@@ -94,18 +94,22 @@ export function createHandler(secret: string | undefined, rpc: Rpc, removeUpload
       }catch{return json({paused:false,results:[{id,state:'unconfirmed'}]});}
     }
     if(path.endsWith('/squad-jobs/warehouse-check')){
-      let skus:string[];let orderCode:string|undefined;
+      let skus:string[];let orderCode:string|undefined;let expectedOrder:Record<string,unknown>|undefined;
       try{
         const body=await boundedBody(req);skus=body.skus as string[];
-        if(Object.keys(body).some(k=>k!=='skus'&&k!=='order_code') || !Array.isArray(skus) || !skus.length || skus.length>5 || new Set(skus).size!==skus.length || skus.some(x=>typeof x!=='string'||!x.trim()||x.length>200||/[,\u0000-\u001f\u007f]/u.test(x)))return json({error:'INVALID_REQUEST'},400);
+        if(Object.keys(body).some(k=>k!=='skus'&&k!=='order_code'&&k!=='expected_order') || !Array.isArray(skus) || !skus.length || skus.length>5 || new Set(skus).size!==skus.length || skus.some(x=>typeof x!=='string'||!x.trim()||x.length>200||/[,\u0000-\u001f\u007f]/u.test(x)))return json({error:'INVALID_REQUEST'},400);
         if(body.order_code!==undefined&&(typeof body.order_code!=='string'||!/^[A-Za-z0-9_-]{1,160}$/.test(body.order_code)))return json({error:'INVALID_REQUEST'},400);
         orderCode=body.order_code as string|undefined;
+        if(body.expected_order!==undefined&&(!orderCode||!body.expected_order||typeof body.expected_order!=='object'||Array.isArray(body.expected_order)))return json({error:'INVALID_REQUEST'},400);
+        expectedOrder=body.expected_order as Record<string,unknown>|undefined;
       }catch{return json({error:'INVALID_REQUEST'},400);}
       if(!domain.warehouseCheck)return json({error:'WORKER_NOT_CONFIGURED'},503);
-      try{return json(await domain.warehouseCheck(skus,orderCode));}catch{return json({error:'WAREHOUSE_CHECK_UNAVAILABLE'},503);}
+      try{return json(await domain.warehouseCheck(skus,orderCode,expectedOrder));}catch{return json({error:'WAREHOUSE_CHECK_UNAVAILABLE'},503);}
     }
+    const workOnly=path.endsWith('/squad-jobs/work');
+    const catalogueOnly=path.endsWith('/squad-jobs/catalogues');
     const cleanup=path.endsWith('/squad-jobs/media-cleanup');
-    if (!cleanup && !path.endsWith('/squad-jobs/run')) return json({error:'NOT_FOUND'},404);
+    if (!workOnly && !cleanup && !catalogueOnly && !path.endsWith('/squad-jobs/run')) return json({error:'NOT_FOUND'},404);
     if(cleanup){
       try{
         if(Object.keys(await boundedBody(req)).length)return json({error:'INVALID_REQUEST'},400);
@@ -115,9 +119,11 @@ export function createHandler(secret: string | undefined, rpc: Rpc, removeUpload
         if(batch.uploads.length){await removeUploads(batch.uploads.map(u=>u.path));await rpc('account_upload_cleanup',{p_completed:batch.uploads.map(u=>u.id)});}
         let documentCount=0;
         if(documents){
-          const files=await rpc('squad_document_cleanup',{p_completed:[]}) as {paths:string[]};
+          let files=await rpc('squad_document_cleanup',{p_completed:[]}) as {paths:string[]};
+          for(let batchIndex=0;batchIndex<5;batchIndex++){
           if(files.paths.length>100||files.paths.some(path=>!/^g[0-9]+\/[a-f0-9-]{36}\/[a-f0-9-]{36}\/(document|part-[0-9]{4})\.pdf$/.test(path)))throw new Error('invalid_document_cleanup_paths');
-          if(files.paths.length){await documents.remove(files.paths);await rpc('squad_document_cleanup',{p_completed:files.paths});documentCount=files.paths.length;}
+          if(!files.paths.length)break;await documents.remove(files.paths);documentCount+=files.paths.length;files=await rpc('squad_document_cleanup',{p_completed:files.paths}) as {paths:string[]};
+          }
         }
         let transferCount=0;
         if(transfers){
@@ -135,9 +141,9 @@ export function createHandler(secret: string | undefined, rpc: Rpc, removeUpload
       if(Object.keys(input).some(k=>k!=='limit') || (input.limit!==undefined && typeof input.limit!=='number') || !Number.isInteger(limit) || limit<1 || limit>5)throw new Error('invalid_limit');
     } catch { return json({error:'INVALID_REQUEST'},400); }
     const started=performance.now();let maintenanceFailed=false;
-    if(domain.heartbeat){try{await domain.heartbeat();}catch{maintenanceFailed=true;}}
+    if(domain.heartbeat&&!workOnly&&!catalogueOnly){try{await domain.heartbeat();}catch{maintenanceFailed=true;}}
     let claim: {jobs:ClaimedJob[];paused:boolean};
-    try { claim=await rpc('squad_job_claim',{p_limit:1}) as typeof claim; }
+    try { claim=await rpc(catalogueOnly?'squad_catalogue_claim':'squad_job_claim',catalogueOnly?{}:{p_limit:1}) as typeof claim; }
     catch { return json({error:'QUEUE_UNAVAILABLE'},503); }
     if(claim.paused)return json({paused:true,results:[]});
     const results: Result[]=[];
@@ -147,7 +153,7 @@ export function createHandler(secret: string | undefined, rpc: Rpc, removeUpload
       if(claim.jobs.length!==1)return json({error:'QUEUE_UNAVAILABLE'},503);
       const job=claim.jobs[0];
       try {
-        const result=job.handler==='warehouse'&&domain.warehouse?await domain.warehouse(job):job.handler==='warehouse_webhook'?await rpc('squad_warehouse_webhook',{p_id:job.id,p_lease_token:job.lease_token}) as Result:job.handler==='business_mail'&&domain.businessMail?await domain.businessMail(job):job.handler==='airtable'&&domain.airtable?await domain.airtable(job):job.handler==='airtable_report'&&domain.airtableReport?await domain.airtableReport(job):job.handler==='transfer'&&transfers?await transfers.run(job):job.handler==='document_render'&&documents?await documents.run(job):job.handler==='document_mail'&&documents?await documents.mail(job):job.handler==='notification_delivery'&&runPush?await runPush(job):job.handler==='notification_fanout'?await rpc('squad_notification_fanout',{p_id:job.id,p_lease_token:job.lease_token}) as Result:job.handler==='account_mail'&&runMail?await runMail(job):job.handler==='account_reconciliation'&&runAccount?await runAccount(job):job.handler==='local_amendment'
+        const result=job.handler==='email_change_mail'&&domain.emailChangeMail?await domain.emailChangeMail(job):job.handler==='warehouse'&&domain.warehouse?await domain.warehouse(job):job.handler==='warehouse_webhook'?await rpc('squad_warehouse_webhook',{p_id:job.id,p_lease_token:job.lease_token}) as Result:job.handler==='business_mail'&&domain.businessMail?await domain.businessMail(job):job.handler==='airtable'&&domain.airtable?await domain.airtable(job):job.handler==='airtable_report'&&domain.airtableReport?await domain.airtableReport(job):job.handler==='transfer'&&transfers?await transfers.run(job):job.handler==='document_render'&&documents?await documents.run(job):job.handler==='document_mail'&&documents?await documents.mail(job):job.handler==='notification_delivery'&&runPush?await runPush(job):job.handler==='notification_fanout'?await rpc('squad_notification_fanout',{p_id:job.id,p_lease_token:job.lease_token}) as Result:job.handler==='account_mail'&&runMail?await runMail(job):job.handler==='account_reconciliation'&&runAccount?await runAccount(job):job.handler==='local_amendment'
           ?await rpc('squad_job_execute',{p_id:job.id,p_lease_token:job.lease_token}) as Result
           :(()=>{throw new Error('uninstalled_handler');})();
         results.push({id:job.id,state:result.state,...(result.error_code?{error_code:result.error_code}:{})});
@@ -158,7 +164,7 @@ export function createHandler(secret: string | undefined, rpc: Rpc, removeUpload
       }
       // Reserve at least 35 seconds for the next bounded external operation.
       if(results.length>=limit || performance.now()-started>=10000)break;
-      try{claim=await rpc('squad_job_claim',{p_limit:1}) as typeof claim;}catch{break;}
+      try{claim=await rpc(catalogueOnly?'squad_catalogue_claim':'squad_job_claim',catalogueOnly?{}:{p_limit:1}) as typeof claim;}catch{break;}
       if(claim.paused)break;
     }
     return json({paused:false,results,...(maintenanceFailed?{maintenance:'unconfirmed'}:{})});
@@ -173,7 +179,7 @@ export async function scheduledMaintenance(rpc:Rpc){
 }
 export function serviceRpc(url: string, key: string): Rpc {
   return async (name,args) => {
-    if(!['squad_account_rehearsal_claim','squad_weekly_mail_rehearsal_tick','squad_weekly_mail_rehearsal_send_begin','squad_warehouse_rehearsal_prepare','squad_warehouse_rehearsal_finish','squad_document_rehearsal_claim','squad_warehouse_heartbeat','squad_weekly_tailor_heartbeat','squad_airtable_report_prepare','squad_airtable_report_finish','squad_airtable_work','squad_warehouse_prepare','squad_warehouse_finish','squad_warehouse_webhook','squad_business_mail_prepare','squad_business_mail_finish','squad_transfer_cleanup','squad_transfer_work','squad_job_claim','squad_job_execute','account_upload_cleanup','squad_account_prepare','squad_account_finish','squad_account_mail_prepare','squad_account_mail_finish','squad_account_flow_cleanup','squad_notification_fanout','squad_notification_prepare','squad_notification_finish','squad_document_prepare','squad_document_finish','squad_document_mail_prepare','squad_document_mail_finish','squad_document_cleanup'].includes(name))throw new Error('unknown_rpc');
+    if(!['squad_catalogue_claim','squad_account_rehearsal_claim','squad_weekly_mail_rehearsal_tick','squad_weekly_mail_rehearsal_send_begin','squad_warehouse_rehearsal_prepare','squad_warehouse_rehearsal_finish','squad_document_rehearsal_claim','squad_warehouse_heartbeat','squad_weekly_tailor_heartbeat','squad_airtable_report_prepare','squad_airtable_report_finish','squad_airtable_work','squad_warehouse_prepare','squad_warehouse_finish','squad_warehouse_webhook','squad_business_mail_prepare','squad_business_mail_finish','squad_transfer_cleanup','squad_transfer_work','squad_job_claim','squad_job_execute','account_upload_cleanup','squad_account_prepare','squad_account_finish','squad_account_mail_prepare','squad_account_mail_finish','squad_account_flow_cleanup','squad_notification_fanout','squad_notification_prepare','squad_notification_finish','squad_document_prepare','squad_document_finish','squad_document_mail_prepare','squad_document_mail_finish','squad_document_cleanup'].includes(name))throw new Error('unknown_rpc');
     const response=await fetch(`${url}/rest/v1/rpc/${name}`,{
       method:'POST',headers:{apikey:key,Authorization:`Bearer ${key}`,'Content-Type':'application/json','Content-Profile':'canto_api','Accept-Profile':'canto_api'},
       body:JSON.stringify(args),signal:AbortSignal.timeout(12000),
