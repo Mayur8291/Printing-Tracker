@@ -717,7 +717,7 @@ function formatHomeLastUpdated(timestampMs) {
   });
 }
 
-function App() {
+function App({ staffRecoveryEmail = "", onExitRecovery } = {}) {
   function renderStageIcon(stage, altLabel) {
     if (stage === "on_hold") {
       return (
@@ -759,12 +759,12 @@ function App() {
   const [orders, setOrders] = useState([]);
   const [loadingOrders, setLoadingOrders] = useState(false);
   const [ordersLoadError, setOrdersLoadError] = useState(null);
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(staffRecoveryEmail);
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState("");
-  const [loginMode, setLoginMode] = useState("signIn");
+  const [loginMode, setLoginMode] = useState(onExitRecovery ? "forgot" : "signIn");
   const [forgotStatus, setForgotStatus] = useState("none");
   const [forgotInfo, setForgotInfo] = useState("");
   const [forgotBusy, setForgotBusy] = useState(false);
@@ -1828,7 +1828,8 @@ function App() {
       setNewPassword("");
       setConfirmPassword("");
       setForgotStatus("none");
-      setLoginMode("signIn");
+      if (onExitRecovery) onExitRecovery(trimmed);
+      else setLoginMode("signIn");
       setPassword("");
     } catch (err) {
       setAuthError(err.message || "Could not update password.");
@@ -4795,7 +4796,7 @@ function App() {
           setForgotInfo("");
           setForgotStatus("none");
         }}
-        onBackToSignIn={resetForgotFlow}
+        onBackToSignIn={onExitRecovery ? () => onExitRecovery(email) : resetForgotFlow}
         onCheckForgotStatus={handleCheckForgotStatus}
         onRequestPasswordReset={handleRequestPasswordReset}
         onCompletePasswordReset={handleCompletePasswordReset}

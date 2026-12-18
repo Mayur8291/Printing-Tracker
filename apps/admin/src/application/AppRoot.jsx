@@ -1,3 +1,4 @@
+import { currentTicket, forgetTicket, linkRoutes, ticketVersion, subscribeToTickets } from "./accessTicket";
 import { isStandalone } from "../pwa";
 import {clearStudioPrivateStorage} from '../squad/features/studio/stagedReferences';
 import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -6,7 +7,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createSquadClient } from "@canto/shared/squad";
 import { supabase } from "../supabaseClient";
 import { clearEnvironmentOverride, getRuntimeEnv } from "../runtimeEnv";
-import LoginPage from "../components/auth/LoginPage";
+import EmailSignIn from "../components/auth/EmailSignIn";
+import AccessLink from "../components/auth/AccessLink";
 import { Button } from "../components/ui/button";
 import { SquadContext } from "../squad/data/hooks";
 import { ROLE_NAMES } from "../squad/navigation/registry";
@@ -14,7 +16,6 @@ import AccountFlow from "./AccountFlow";
 import WorkspaceErrorBoundary from "./WorkspaceErrorBoundary";
 
 const TrackerApp = lazy(() => import("../App"));
-const Sc1SignIn = lazy(() => import("./Sc1SignIn"));
 const SquadApp = lazy(() => import("../squad/SquadApp"));
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } } });
 const sdk = createSquadClient(supabase);
@@ -28,35 +29,18 @@ function SessionMessage({ title, message, retry, signOut }) {
   </section></div>;
 }
 
-function SignIn() {
-  const [email, setEmail] = useState(""); const [password, setPassword] = useState("");
-  const [show, setShow] = useState(false); const [busy, setBusy] = useState(false); const [error, setError] = useState("");
-  const navigate = useNavigate();
-  async function submit(event) {
-    event.preventDefault(); if (busy) return;
-    setBusy(true); setError("");
-    try {
-      const result = await supabase.auth.signInWithPassword({ email: email.trim(), password });
-      if (result.error) throw result.error;
-      setPassword("");
-    } catch (cause) { setError(cause.message || "Sign-in could not be completed. Please try again."); }
-    finally { setBusy(false); }
-  }
-  if (isStandalone()) return <Suspense fallback={null}><Sc1SignIn email={email} password={password} busy={busy} error={error} onEmail={(e) => setEmail(e.target.value)} onPassword={(e) => setPassword(e.target.value)} onSubmit={submit}
-    onForgot={() => navigate("/account/recovery")} onRegister={() => navigate("/account/register")} onConfirm={() => navigate("/account/confirm")} onInvite={() => navigate("/account/invite")} /></Suspense>;
-  return <div className="flex h-svh flex-col items-center overflow-y-auto bg-gradient-to-b from-muted/50 to-background px-4 py-8"><div className="my-auto w-full max-w-md [&>div]:min-h-0 [&>div]:bg-none [&>div]:p-0"><LoginPage email={email} password={password} showPassword={show} signingIn={busy} authError={error}
-    onEmailChange={(e) => setEmail(e.target.value)} onPasswordChange={(e) => setPassword(e.target.value)}
-    onTogglePassword={() => setShow((value) => !value)} onSubmit={submit} onForgotPassword={() => navigate("/account/recovery")} />
-    <div className="mt-5 flex flex-wrap justify-center gap-x-2 gap-y-1 text-sm">
-      <Button variant="link" onClick={() => navigate("/account/register")}>Create a customer account</Button>
-      <Button variant="link" onClick={() => navigate("/account/confirm")}>Confirm your account</Button>
-      <Button variant="link" onClick={() => navigate("/account/invite")}>Accept an invitation</Button>
-    </div></div></div>;
-}
-
 function ApplicationBoundary() {
   const location = useLocation(); const navigate = useNavigate();
   const [state, setState] = useState({ status: "loading" });
+  const [accountEmail, setAccountEmail] = useState("");
+  const revision = React.useSyncExternalStore(subscribeToTickets, ticketVersion);
+  const link = Object.hasOwn(linkRoutes, location.pathname) && linkRoutes[location.pathname];
+  useEffect(() => {
+    if (!link) forgetTicket();
+    if (state.status === "squad" || state.status === "tracker") setAccountEmail("");
+  }, [link, state.status]);
+  const closeLink = () => { forgetTicket(); navigate("/", { replace: true }); };
+  const openAccount = (kind, email) => { setAccountEmail(email); navigate("/account/" + kind); };
   const generation = useRef(0); const mounted = useRef(true); const token = useRef(null);
   const sessionEpoch = useRef(0); const pendingSession = useRef(null); const observedSession = useRef(null); const observedUser = useRef(null);
   const invalidateSessionCheck = useCallback(() => {
@@ -100,7 +84,17 @@ function ApplicationBoundary() {
         if (user.id !== session.user.id) throw new Error("Your account changed. Sign in again.");
         let next;
         if (user.role === "sa_app") {
-          const [identity, bootstrap] = await Promise.all([sdk.me(), sdk.bootstrap("web", "1.0.0")]);
+          const [identity, bootstrap] = await Promise.all([sdk.me(), sdk.bootstrap("web", "1.0.0")]).catch(async error => {
+            // Only an authenticated, verified user may see their own pending status.
+            // Never turn a status lookup into a substitute for business authorization.
+            if (mounted.current && request === generation.current) {
+              const status = await supabase.schema("canto_api").rpc("v1_self_account_status");
+              if (!status.error && status.data?.state === "pending_approval") {
+                throw new Error("You’re signed in. Your business account is awaiting approval. Contact your sales coordinator for help.");
+              }
+            }
+            throw error;
+          });
           if (bootstrap.api_version !== 1 || bootstrap.update_required) throw new Error("A newer application version is required. Reload the page to update your workspace.");
           if (identity.auth_id !== user.id || !Object.hasOwn(ROLE_NAMES, identity.role)) throw new Error("This account is not eligible for a Scott One workspace.");
           next = { status: "squad", identity: { ...identity, role_name: ROLE_NAMES[identity.role] }, session };
@@ -175,10 +169,12 @@ function ApplicationBoundary() {
   }, [state, resolveSession, signOut]);
   if (state.status === "loading") return <SessionMessage title="Opening your workspace" message="Checking your session and access…" />;
   if (state.status === "error") return <SessionMessage title={navigator.onLine === false ? "You're offline" : "Your workspace is unavailable"} message={navigator.onLine === false ? "Check your connection. Your workspace reopens when you're back online." : state.error?.message || "Please sign in again or contact your administrator."} retry={resolveSession} signOut={signOut} />;
+  if (link) return <AccessLink key={location.pathname + revision} mode={link} ticket={currentTicket(location.pathname)}
+    sdk={sdk} auth={supabase.auth} activeSession={state.status !== "anonymous"} onClose={closeLink} />;
   if (state.status === "anonymous") {
-    if (location.pathname === "/account/staff-recovery") return <Suspense fallback={<SessionMessage title="Opening account help" />}><TrackerApp /></Suspense>;
-    if (location.pathname.startsWith("/account/")) return <AccountFlow sdk={sdk} kind={location.pathname.split("/")[2]} onBack={() => navigate("/")} />;
-    return <SignIn />;
+    if (location.pathname === "/account/staff-recovery") return <Suspense fallback={<SessionMessage title="Opening account help" />}><TrackerApp staffRecoveryEmail={accountEmail} onExitRecovery={email => { setAccountEmail(email); navigate("/", { replace: true }); }} /></Suspense>;
+    if (location.pathname.startsWith("/account/")) return <AccountFlow initialEmail={accountEmail} key={location.pathname} sdk={sdk} kind={location.pathname.split("/")[2]} onBack={() => navigate("/")} />;
+    return <EmailSignIn initialEmail={accountEmail} sdk={sdk} auth={supabase.auth} onAccount={openAccount} />;
   }
   if (state.status === "tracker") return <Suspense fallback={<SessionMessage title="Opening your dashboard" />}><TrackerApp /></Suspense>;
   if (!location.pathname.startsWith("/squad/")) return <Navigate to="/squad/home" replace />;
