@@ -519,6 +519,11 @@ export function createSquadClient(supabase: RpcTransport): Readonly<{
   saveCustomerLinks(id:EntityId,links:{coordinatorId:EntityId;dealerIds:EntityId[];direct:boolean},reason:string,command:Command):Promise<SavedEntity & {coordinator_id:EntityId;dealer_ids:EntityId[];direct:boolean;rerouted_pending_orders:number;integration:'queued'|'unchanged';commercial_rules:Omit<AddressSaved['commercial_rules'],'dealer_link_mode'> & {dealer_link_mode:'explicit'}}>;
   saveDealerRules(id:EntityId,fields:{auto_approve_customers?:boolean;zone_id?:EntityId|null},reason:string,command:Command):Promise<SavedEntity & {rules:{auto_approve_customers?:boolean;zone_id?:EntityId|null};applies_to:'future_onboarding'}>;
   saveCommercialRules(id:EntityId,fields:CommercialRules,reason:string,command:Command):Promise<SavedEntity & {rules:CommercialRules;pricing_applies_to:'future_quotes'}>;
+  assignmentExport(input:{coordinator_id?:string;search?:string;ids?:string[]}):Promise<{ref:string;expires_at:string;rows:AssignmentRow[];coordinators:{sc_id:string;sc_name:string}[]}>;
+  assignmentReview(input:{ref:string;rows:(AssignmentRow & {new_sc_id:string})[]}):Promise<AssignmentReview>;
+  assignmentStatus(id:string):Promise<AssignmentReview>;
+  assignmentApply(input:{id:string;batch:number;reason:string}):Promise<AssignmentReview>;
+  assignmentHistory():Promise<{id:string;state:string;created_at:string;applied:number;total:number}[]>;
   reassignCustomers(customers:Array<SavedEntity>,coordinatorId:EntityId,reason:string,idempotencyKey:string):Promise<Reassignment>;
   dealerCustomerCount(search?:string):Promise<{actor_id:EntityId;auth_id:string;generation:string;search:string;count:string}>;
   paymentInstructions(orderId:EntityId,generation:string,includeUpi?:boolean):Promise<PaymentInstructions>;
@@ -680,3 +685,9 @@ export type PushHealth={
 };
 
 export interface AccessEmailReceipt {receipt_id:string;state:'queued'|'accepted'|'failed'|'unavailable'|'limited';retry_after?:number}
+
+export interface AssignmentRow {customer_id:string;customer_name:string;current_sc_id:string;current_sc_name:string}
+export interface AssignmentReview {
+ id:string;state:'invalid'|'validated'|'applying'|'completed'|'conflict';next_batch:number|null;batches:number;reason?:string;expires_at:string;omitted:number;
+ rows:(AssignmentRow & {row:number;new_sc_id:string;new_sc_name:string;pending:number;coverage:number;status:'invalid'|'unchanged'|'proposed'|'applied'|'conflict';error?:string})[];
+}
